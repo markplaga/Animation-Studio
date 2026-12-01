@@ -336,6 +336,8 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
     <div id="oaImgFields" hidden>
       <label for="oaImgModel">OpenAI image model</label><input type="text" id="oaImgModel" placeholder="gpt-image-1">
       <p class="hint">Uses the OpenAI key and base URL from the model section above. Characters and pieces come back on a transparent background, already cut out.</p>
+      <div class="row"><button id="oaImgTest" type="button">Test with a small image</button><span class="small" id="oaImgTestOut"></span></div>
+      <img id="oaImgTestPic" alt="OpenAI test image" hidden style="margin-top:8px;width:96px;height:96px;object-fit:contain;border-radius:8px;border:1px solid var(--line);background:repeating-conic-gradient(#ccc 0 25%,#fff 0 50%) 0 0/16px 16px">
     </div>
     <div id="hfFields">
       <label for="hfSpace">Space</label><input type="text" id="hfSpace" autocomplete="off">
@@ -1467,11 +1469,11 @@ const backdropTail = key => imgRoute() === 'openai'
   ? ' On a fully transparent background: no backdrop, no floor, no shadow, no text.'
   : ` Composited onto a solid flat ${key || '#00ff00'} fill like a product-photo cut-out: one uniform colour edge to edge, no floor, no shadow, no horizon line, no vignette, no text.`;
 // OpenAI Images API. Picks the nearest supported size, then crops/scales to exactly w x h for scenes.
-async function openaiImage(prompt, w, h, { cutout = false } = {}) {
+async function openaiImage(prompt, w, h, { cutout = false, quality = 'medium' } = {}) {
   const c = LLM.cfg; if (!c.oaKey) throw { message: 'Add your OpenAI API key in Model settings (OpenAI-compatible provider) to paint with OpenAI.' };
   const model = IMG.oaImgModel || 'gpt-image-1', dalle = /^dall-e/i.test(model), ar = w / h;
   const size = dalle ? (ar > 1.2 ? '1792x1024' : ar < 0.83 ? '1024x1792' : '1024x1024') : (ar > 1.2 ? '1536x1024' : ar < 0.83 ? '1024x1536' : '1024x1024');
-  const body = { model, prompt, size, n: 1, ...(dalle ? { response_format: 'b64_json' } : { quality: 'medium', output_format: 'png', ...(cutout ? { background: 'transparent' } : {}) }) };
+  const body = { model, prompt, size, n: 1, ...(dalle ? { response_format: 'b64_json' } : { quality, output_format: 'png', ...(cutout ? { background: 'transparent' } : {}) }) };
   let r; try { r = await fetch((c.oaBase || 'https://api.openai.com/v1').replace(/\/$/, '') + '/images/generations', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + c.oaKey }, body: JSON.stringify(body) }); }
   catch { throw { message: 'Could not reach OpenAI from this page. Inside claude.ai other hosts are blocked; use the Netlify site.' }; }
   const j = await r.json().catch(() => ({}));
@@ -1766,6 +1768,20 @@ $('#settingsBtn').addEventListener('click', () => {
   showProv(); $('#settings').hidden = false;
 });
 $('#provSel').addEventListener('change', showProv);
+$('#oaImgTest').addEventListener('click', async () => {
+  const out = $('#oaImgTestOut'), b = $('#oaImgTest'), pic = $('#oaImgTestPic');
+  const saved = { key: LLM.cfg.oaKey, base: LLM.cfg.oaBase, model: IMG.oaImgModel };
+  LLM.cfg.oaKey = $('#oaKey').value.trim(); LLM.cfg.oaBase = $('#oaBase').value.trim() || 'https://api.openai.com/v1'; IMG.oaImgModel = $('#oaImgModel').value.trim() || 'gpt-image-1';
+  if (!LLM.cfg.oaKey) { out.textContent = 'Paste your OpenAI API key above first (Provider: OpenAI-compatible).'; Object.assign(LLM.cfg, { oaKey: saved.key, oaBase: saved.base }); IMG.oaImgModel = saved.model; return; }
+  b.disabled = true; pic.hidden = true; out.textContent = `Painting a test image with ${IMG.oaImgModel} (low quality, about a cent)…`;
+  const t0 = performance.now();
+  try {
+    const r = await openaiImage('A small shiny red apple with one green leaf, studio photo, centred.', 1024, 1024, { cutout: true, quality: 'low' });
+    pic.src = URL.createObjectURL(r.blob); pic.hidden = false;
+    out.textContent = `Works: ${IMG.oaImgModel} answered in ${((performance.now() - t0) / 1000).toFixed(1)} s (${Math.round(r.blob.size / 1024)} KB). The checkerboard shows through if the background came back transparent.`;
+  } catch (e) { out.textContent = e.message || String(e); }
+  finally { b.disabled = false; Object.assign(LLM.cfg, { oaKey: saved.key, oaBase: saved.base }); IMG.oaImgModel = saved.model; }
+});
 $('#hfTest').addEventListener('click', async () => {
   const out = $('#hfTestOut'), b = $('#hfTest'); Object.assign(IMG, { space: $('#hfSpace').value.trim() || IMG.space, token: $('#hfToken').value.trim() });
   b.disabled = true; out.textContent = 'Checking the token…';
