@@ -116,6 +116,15 @@ The page is a single static file with no build step. Open `index.html` directly 
 
 Profiles, backgrounds and images are then kept in the browser's IndexedDB.
 
+## Install as an app (PWA)
+
+On the hosted site (GitHub Pages or Netlify) the app can be installed: **Install** in Chrome or Edge's address bar, **Add to Home Screen** on iPhone and iPad (Share menu), or Android's install prompt.
+
+- `manifest.webmanifest`: standalone display, dark theme colour `#141317`, icons at 192 and 512 px as regular and maskable (Android crops maskable ones to a circle or squircle).
+- `sw.js`: caches the app, the example bear and backgrounds, the help page and the Settings Hub loader, so it opens offline. The app's own files load network-first, so updates show up; Google Fonts and jsDelivr libraries are cache-first; AI and hub requests are never cached. To force installed copies to update, bump `animstudio-v1` in `sw.js`.
+- `icons/`: painted by Spicy (`icons/source/icon-source.png`), resized to 192, 512, maskable 192 and 512, the 180 px `apple-touch-icon.png` for iOS, and a 32 px favicon.
+- The manifest link, icon links and iOS web-app tags are added to the page head by `scripts/build-site.sh`; the service worker is registered by `index.html` (not inside claude.ai, which doesn't allow it).
+
 ## Saving to one file
 
 **Profile tab → Save to file** writes a single `.animstudio.json` with everything for a character: picture, pieces and joints, poses, animations, backgrounds (images embedded), environment, chat and settings, plus API keys if you tick the box. **Back up all profiles** saves every profile in one file. **Open saved file** restores it on any device. Format: [docs/file-format.md](docs/file-format.md).
