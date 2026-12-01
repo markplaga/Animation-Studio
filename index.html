@@ -149,6 +149,8 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
       <textarea id="envDesc" rows="5"></textarea>
       <label for="envPrompt">Image prompt (no character in it)</label>
       <textarea id="envPrompt" rows="4"></textarea>
+      <label for="envLook">Look</label>
+      <select id="envLook"><option value="match">Match the character</option></select>
       <div class="row" style="margin-top:6px">
         <button id="envBtn">Rewrite from image</button>
         <button id="copyPromptBtn">Copy prompt</button>
@@ -234,8 +236,10 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
     <p class="hint">Describe it. The model designs the puppet and its skeleton, Spicy paints the pieces, and the app masks and assembles them, ready to animate.</p>
     <label for="cDesc">Character</label>
     <textarea id="cDesc" rows="3" placeholder="a friendly brown bear in a red knitted scarf"></textarea>
-    <label for="cStyle">Art style (optional)</label>
-    <input type="text" id="cStyle" placeholder="flat vector, thick dark outlines, warm palette">
+    <div class="grid2">
+      <div><label for="cLook">Look</label><select id="cLook"></select></div>
+      <div><label for="cStyle">Extra style notes (optional)</label><input type="text" id="cStyle" placeholder="golden hour, muted greens"></div>
+    </div>
     <label>Method</label>
     <label class="row" style="color:var(--ink);margin:4px 0"><input type="radio" name="cMode" value="kit" checked> Parts kit: every piece painted on its own, exact pivots, full overlap at the joints</label>
     <label class="row" style="color:var(--ink);margin:4px 0"><input type="radio" name="cMode" value="single"> One picture, then auto-rig: most consistent look, rig found by image analysis</label>
@@ -1011,7 +1015,9 @@ For each piece:
 List parents before children.
 Also say whether the background is plain enough to cut away, and describe the world this character belongs in, as a background painting with no character in it, in the same art style.
 Reply with only JSON:
-{"character":{"name":"","description":"","facing":"left|right|front|back","style":""},"background":{"plain":true},"parts":[{"id":"body","name":"Body","parent":null,"polygon":[[0,0]],"pivot":[0,0],"z":0,"min":-15,"max":15,"notes":""}],"environment":{"title":"","description":"3-5 vivid sentences","prompt":"one detailed image-generation prompt for the empty scene: setting, light, palette, art style, open floor space where a character could stand, no people, no text"}}`;
+{"character":{"name":"","description":"","facing":"left|right|front|back","style":""},"background":{"plain":true},"parts":[{"id":"body","name":"Body","parent":null,"polygon":[[0,0]],"pivot":[0,0],"z":0,"min":-15,"max":15,"notes":""}],"environment":{"title":"","description":"3-5 vivid sentences","prompt":"one image-generation prompt for the empty scene, matching the character's art style, written by the recipe and environment rules below"}}
+${PROMPT_RECIPE}
+${ENV_RULES}`;
 async function analyzeImageBlob() { const c = toCanvas(S.img, 1024), b = document.createElement('canvas'); b.width = c.width; b.height = c.height; const g = b.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, b.width, b.height); g.drawImage(c, 0, 0); return new Promise(r => b.toBlob(r, 'image/jpeg', 0.92)); }
 async function analyze() {
   const P = S.P; if (!P || !S.img || S.busy) return;
@@ -1141,7 +1147,11 @@ $('#envBtn').addEventListener('click', async () => {
   if (!S.P || !S.img) return; if (!LLM.ready()) return status('#bgStatus', 'No model is set up. Open Model settings.', true);
   status('#bgStatus', 'Imagining the world around this character…'); $('#envBtn').disabled = true;
   try {
-    const t = await LLM.ask({ system: 'You are a production designer for 2D animation. Reply with JSON only.', images: [await analyzeImageBlob()], turns: [{ role: 'user', content: `Look at this character (${S.P.character?.description || ''}). Imagine the place it lives or would perform in. Reply with only JSON {"title":"","description":"4-6 vivid sentences: place, time of day, light, palette, mood, key props","prompt":"one detailed image-generation prompt for that empty scene in the same art style as the character, wide shot, open floor space centre-foreground where a character could stand, no people, no characters, no text"}${$('#envDesc').value ? '\nThe user\'s current notes, keep their intent: ' + $('#envDesc').value : ''}` }] });
+    const t = await LLM.ask({ system: 'You are a production designer for 2D animation. Reply with JSON only.', images: [await analyzeImageBlob()], turns: [{ role: 'user', content: `Look at this character (${S.P.character?.description || ''}). Imagine the place it lives or would perform in. Look for the background: ${$('#envLook').value === 'match' ? 'match the character\'s own art style' : lookStyle($('#envLook').value)}.
+Be inventive: pick a specific, surprising but fitting place, a time of day and weather that give strong light, and two or three story props that hint at the character's life.
+Reply with only JSON {"title":"","description":"4-6 vivid sentences: place, time of day, light, palette, mood, key props","prompt":"one prompt for that empty scene"}
+${PROMPT_RECIPE}
+${ENV_RULES}${$('#envDesc').value ? '\nThe user\'s current notes, keep their intent: ' + $('#envDesc').value : ''}` }] });
     const j = parseJSON(t); if (!j?.prompt) throw new Error('The model did not return an environment.');
     S.P.environment = { title: j.title || '', description: j.description || '', prompt: j.prompt }; renderEnv(); saveSoon(); status('#bgStatus', 'Environment written. Render it when ready.');
   } catch (e) { status('#bgStatus', e.message, true); } finally { $('#envBtn').disabled = false; }
@@ -1249,8 +1259,23 @@ $('#bgGrid').addEventListener('click', async e => {
   const t = e.target.closest('.bg'); if (t) useBackground(t.dataset.id || null);
 });
 
+/* ---------- image prompt craft ---------- */
+const LOOKS = {
+  photo:     { label: 'Photoreal', style: 'Photorealistic, shot on a full-frame camera, physically accurate materials, natural colour grading, high dynamic range, crisp micro-detail' },
+  cinematic: { label: 'Cinematic concept art', style: 'Cinematic concept art with realistic lighting, painterly edges, rich colour script, subtle film grain, epic sense of scale' },
+  feature3d: { label: 'Feature-animation 3D', style: 'Stylized 3D feature-animation render, appealing shapes, subsurface scattering, soft global illumination, detailed textures' },
+  storybook: { label: 'Storybook painting', style: 'Lush gouache storybook illustration, visible brush texture, warm limited palette, soft edges' },
+  vector:    { label: 'Flat vector', style: 'Flat vector illustration, thick clean outlines, simple toy-like shapes, flat colour' },
+};
+const lookStyle = k => (LOOKS[k] || LOOKS.photo).style;
+const PROMPT_RECIPE = `Prompt recipe: write each image prompt as ONE rich paragraph of 70-130 words, in this order:
+1 shot type and medium; 2 the subject with identity details (species or type, age, build, distinctive features) and costume with real materials (hand-knitted chunky wool, scuffed oiled leather, brushed brass); 3 pose and orientation exactly as needed; 4 surface detail and wear (fur strand direction, frayed threads, dust, scratches); 5 lighting: key light from the front-left at 45 degrees (the same for every image of this character), its quality and colour temperature, fill and rim; 6 camera: lens, height, depth of field; 7 palette: 3-5 named colours and the grade; 8 mood and atmosphere; 9 constraints last (backdrop, what must not appear).
+Use concrete nouns and adjectives, never vague praise ("beautiful", "amazing", "masterpiece").`;
+const PIECE_RULES = `Character and piece prompts: studio cut-out isolation on a flat seamless chroma backdrop, soft even light with no cast shadow and no floor, the whole subject in frame with a margin, sharp focus throughout, 85-135mm long lens for a near-orthographic view so separately painted pieces line up.`;
+const ENV_RULES = `Environment prompts: a wide establishing shot (24-35mm) with the camera at the chest height of a standing character, an open uncluttered stretch of ground in the centre foreground that reads as a floor, depth in three layers (framing foreground, mid-ground, distant background) with atmospheric perspective, the main light from the front-left to match the character, no people, animals, characters or text.`;
+
 /* ---------- create a character from a description ---------- */
-const KIT_PROMPT = (desc, style) => `Design a 2D cut-out puppet of: "${desc}".${style ? ' Art style: ' + style + '.' : ' Pick an art style that suits it.'}
+const KIT_PROMPT = (desc, style) => `Design a 2D cut-out puppet of: "${desc}". Look: ${style}.
 You do not draw it. You write the plan: an image model paints every piece as its own picture, the app masks each one out and places it on a canvas at your coordinates. So your coordinates ARE the skeleton.
 Rules:
 - Rest pose: standing, front or three-quarter view, arms (or front legs) hanging slightly away from the body, legs straight down.
@@ -1259,14 +1284,17 @@ Rules:
 - Canvas: choose W and H (e.g. 800x1000), y down. box = [x,y,w,h] where the piece's picture goes; pivot = [x,y] joint centre, inside both this piece's box and its parent's box. Root pivot at the hips.
 - z: body 0; head and near limbs positive; far limbs negative.
 - min/max: natural rotation range in degrees from rest, positive = clockwise on screen.
-- prompt: only this piece, isolated, in exactly the orientation it has in its box (e.g. "bear's left upper arm, hanging straight down, rounded shoulder end at top"), with its colours and details. Never draw the rest of the body.
-- style: one line appended to every prompt so all pieces match: medium, outline, shading, palette with hex colours.
+- prompt: only this piece, isolated, in exactly the orientation it has in its box (e.g. "bear's left upper arm, hanging straight down, the rounded shoulder end at the top where the fur gathers"), with its materials and details, written by the recipe below. Never draw the rest of the body.
+- style: one line appended to every prompt so all pieces match: medium, light, lens, palette with named colours.
+${PROMPT_RECIPE}
+${PIECE_RULES}
+${ENV_RULES}
 - key: a flat background colour that appears nowhere on the character (#00ff00 by default; #ff00ff for green characters).
-- fullPrompt: the whole character in the same rest pose on the key colour.
+- fullPrompt: the whole character in the same rest pose on the key colour, by the recipe.
 Reply with only JSON:
 {"character":{"name":"","description":"","facing":"front","style":""},"style":"","key":"#00ff00","canvas":{"w":800,"h":1000},
  "parts":[{"id":"body","name":"Body","parent":null,"z":0,"box":[300,320,200,340],"pivot":[400,620],"min":-15,"max":15,"notes":"","prompt":""}],
- "fullPrompt":"","environment":{"title":"","description":"3-5 vivid sentences","prompt":"the empty scene in the same style, open floor space centre-foreground, no characters, no text"}}`;
+ "fullPrompt":"","environment":{"title":"","description":"4-6 vivid sentences","prompt":"the empty scene by the recipe and environment rules"}}`;
 const boxPoly = b => [b[0], b[1], b[0] + b[2], b[1], b[0] + b[2], b[1] + b[3], b[0], b[1] + b[3]].map(Math.round);
 function genSize(w, h, long = 768) { const k = long / Math.max(w, h), r = v => Math.max(256, Math.round(v * k / 64) * 64); return [r(w), r(h)]; }
 function composeKit(P) {
@@ -1289,7 +1317,7 @@ function fitBox(box, pivot, cw, ch) {
 }
 async function genPiece(P, p) {
   const [gw, gh] = genSize(p.box[2], p.box[3]);
-  const prompt = `${p.prompt}. A single separate piece of a 2D paper cut-out puppet, isolated and centred, the whole piece visible with a margin around it, on a flat even solid ${P.kitKey || '#00ff00'} background, no shadow, no ground, no text. ${P.kitStyle || ''}`;
+  const prompt = `${p.prompt}. One separate piece only, isolated and centred, the whole piece in frame with a margin around it, near-orthographic long-lens view, soft even key light from the front-left, no cast shadow, no floor, flat seamless solid ${P.kitKey || '#00ff00'} backdrop, no text. ${P.kitStyle || ''}`;
   const r = await spicy(prompt, gw, gh); if (!r.blob) throw { message: 'Spicy returned a link this page cannot load: ' + r.url };
   const cut = maskPiece(await loadImg(URL.createObjectURL(r.blob)));
   p.box = fitBox(p.box, p.pivot, cut.width, cut.height); p.polygon = boxPoly(p.box);
@@ -1299,7 +1327,7 @@ async function genPiece(P, p) {
 }
 function cLog(lines, err) { $('#cLog').textContent = lines.join('\n'); $('#cLog').className = 'status' + (err ? ' err' : ''); }
 async function createCharacter() {
-  const desc = $('#cDesc').value.trim(), style = $('#cStyle').value.trim(), mode = $$('input[name=cMode]').find(r => r.checked).value;
+  const look = $('#cLook').value, desc = $('#cDesc').value.trim(), style = lookStyle(look) + ($('#cStyle').value.trim() ? ', ' + $('#cStyle').value.trim() : ''), mode = $$('input[name=cMode]').find(r => r.checked).value;
   if (!desc) return cLog(['Describe the character first.'], true);
   if (!LLM.ready()) return cLog(['No model is set up. Open Model settings.'], true);
   if (!imageReady()) return cLog([spicyErr({ code: 'no_mcp' })], true);
@@ -1324,7 +1352,7 @@ async function createCharacter() {
     });
     const map = Object.fromEntries(parts.map(p => [p.srcId, p.id])); parts.forEach(p => { p.parent = p.parent ? map[p.parent] || null : null; delete p.srcId; });
     const roots = parts.filter(p => !p.parent); roots.slice(1).forEach(r => r.parent = roots[0].id);
-    const P = { id: uid(), kit: true, name, createdAt: Date.now(), image: { ref: null, w: W, h: H }, bgRemoval: { on: false, tol: 30 },
+    const P = { id: uid(), kit: true, look, name, createdAt: Date.now(), image: { ref: null, w: W, h: H }, bgRemoval: { on: false, tol: 30 },
       character: { ...(plan.character || {}), description: plan.character?.description || desc }, kitStyle: plan.style || style, kitKey: plan.key || '#00ff00', kitDesc: desc,
       rig: { parts }, pose: {}, placement: { x: .5, y: .55, h: .8, rot: 0, flip: false }, aspect: '16:9', backgroundId: null,
       environment: plan.environment || {}, animations: [], chat: [] };
@@ -1349,6 +1377,8 @@ async function createCharacter() {
   } catch (e) { log.push(e.message || spicyErr(e)); cLog(log, true); }
   finally { S.creating = null; $('#cGo').disabled = false; }
 }
+$('#envLook').innerHTML += Object.entries(LOOKS).map(([k, l]) => `<option value="${k}">${l.label}</option>`).join('');
+$('#cLook').innerHTML = Object.entries(LOOKS).map(([k, l]) => `<option value="${k}">${l.label}</option>`).join('');
 $('#createBtn').addEventListener('click', () => { $('#create').hidden = false; $('#cDesc').focus(); });
 $('#cGo').addEventListener('click', createCharacter);
 $('#cClose').addEventListener('click', () => { if (S.creating) S.creating.cancel = true; $('#create').hidden = true; });

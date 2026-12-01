@@ -7,7 +7,7 @@ Everything is one file: `index.html`.
 ## Two ways in
 
 - **New from image:** bring your own picture; the model finds the pieces and joints in it.
-- **Create character:** describe one ("a brown bear in a red scarf"). The model designs the puppet and its skeleton, Spicy paints every piece on its own, and the app masks and assembles them, ready to animate. See [docs/character-kit.md](docs/character-kit.md) for the instructions the model follows.
+- **Create character:** describe one ("a brown bear in a red scarf"). The model designs the puppet and its skeleton, Spicy paints every piece on its own, and the app masks and assembles them, ready to animate. See [docs/character-kit.md](docs/character-kit.md) for the instructions the model follows. Image prompts follow the recipe in [docs/prompt-guide.md](docs/prompt-guide.md), with a worked bear example.
 
 ## How it works (from an image)
 
