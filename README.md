@@ -99,7 +99,7 @@ A GitHub login or token does not authenticate to Hugging Face, so the page never
 
 ## OpenAI for everything
 
-Choose **OpenAI-compatible** with base URL `https://api.openai.com/v1` and your OpenAI key, and leave *Image generator* on **Automatic** (or pick **OpenAI images**). Then OpenAI does every step: reading the picture, finding the joints, writing environments, designing created characters, directing, and painting characters, pieces and backgrounds with its image model (default `gpt-image-1`, editable). Characters and pieces are requested on a transparent background, so no green-screen removal is needed; scenes are generated at the nearest OpenAI size and cropped to each format.
+Choose **OpenAI-compatible** with base URL `https://api.openai.com/v1` and your OpenAI key, and leave *Image generator* on **Automatic** (or pick **OpenAI images**). Then OpenAI does every step: reading the picture, finding the joints, writing environments, designing created characters, directing, and painting characters, pieces and backgrounds with its image model (automatic: the newest image model your OpenAI account lists; "Find my image models" shows them). Characters and pieces are requested on a transparent background, so no green-screen removal is needed; scenes are generated at the nearest OpenAI size and cropped to each format.
 
 ## Running outside claude.ai
 

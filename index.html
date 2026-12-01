@@ -334,7 +334,9 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
       <option value="openai">OpenAI images (your OpenAI key)</option>
     </select>
     <div id="oaImgFields" hidden>
-      <label for="oaImgModel">OpenAI image model</label><input type="text" id="oaImgModel" placeholder="gpt-image-1">
+      <label for="oaImgModel">OpenAI image model</label>
+      <div class="row"><input type="text" id="oaImgModel" placeholder="automatic" list="oaImgList" class="grow" style="width:auto"><datalist id="oaImgList"></datalist><button id="oaImgFind" type="button">Find my image models</button></div>
+      <p class="hint" id="oaImgFound">Leave it empty to use the newest image model your OpenAI account offers.</p>
       <p class="hint">Uses the OpenAI key and base URL from the model section above. Characters and pieces come back on a transparent background, already cut out.</p>
       <div class="row"><button id="oaImgTest" type="button">Test with a small image</button><span class="small" id="oaImgTestOut"></span></div>
       <img id="oaImgTestPic" alt="OpenAI test image" hidden style="margin-top:8px;width:96px;height:96px;object-fit:contain;border-radius:8px;border:1px solid var(--line);background:repeating-conic-gradient(#ccc 0 25%,#fff 0 50%) 0 0/16px 16px">
@@ -1459,7 +1461,8 @@ ${ENV_RULES}${$('#envDesc').value ? '\nThe user\'s current notes, keep their int
     S.P.environment = { title: j.title || '', description: j.description || '', prompt: j.prompt }; renderEnv(); saveSoon(); status('#bgStatus', 'Environment written. Render it when ready.');
   } catch (e) { status('#bgStatus', e.message, true); } finally { $('#envBtn').disabled = false; }
 });
-const IMG = Object.assign({ mode: 'auto', space: 'MarkTheArtist/Spicy-krea2', token: '', oaImgModel: 'gpt-image-1' }, lsGet('as.img', {}));
+const IMG = Object.assign({ mode: 'auto', space: 'MarkTheArtist/Spicy-krea2', token: '', oaImgModel: '' }, lsGet('as.img', {}));
+if (IMG.oaImgModel === 'gpt-image-1' && !lsGet('as.oaImgModelChosen', false)) IMG.oaImgModel = ''; // old default: switch to automatic
 const isOpenAIBase = () => /api\.openai\.com/i.test(LLM.cfg.oaBase || '');
 const imgRoute = () => IMG.mode === 'connector' ? 'connector' : IMG.mode === 'hf' ? 'hf' : IMG.mode === 'openai' ? 'openai'
   : (LLM.cfg.provider === 'openai' && isOpenAIBase() && LLM.cfg.oaKey) ? 'openai' : (S.cap.mcp && !IMG.token ? 'connector' : 'hf');
@@ -1468,16 +1471,40 @@ const imageReady = () => { const r = imgRoute(); return r === 'connector' ? !!S.
 const backdropTail = key => imgRoute() === 'openai'
   ? ' On a fully transparent background: no backdrop, no floor, no shadow, no text.'
   : ` Composited onto a solid flat ${key || '#00ff00'} fill like a product-photo cut-out: one uniform colour edge to edge, no floor, no shadow, no horizon line, no vignette, no text.`;
+// Which image models does this OpenAI key offer? Newest gpt-image first, then dall-e.
+async function openaiImageModels() {
+  const c = LLM.cfg; if (!c.oaKey) throw { message: 'Paste your OpenAI API key above first (Provider: OpenAI-compatible).' };
+  let r; try { r = await fetch((c.oaBase || 'https://api.openai.com/v1').replace(/\/$/, '') + '/models', { headers: { Authorization: 'Bearer ' + c.oaKey } }); }
+  catch { throw { message: 'Could not reach OpenAI from this page.' }; }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw { message: 'OpenAI said: ' + (j.error?.message || 'HTTP ' + r.status) };
+  const ids = (j.data || []).map(m => m.id).filter(id => /image|dall-e/i.test(id) && !/edit|variation|preview-transcribe/i.test(id));
+  const rank = id => (/^gpt-image/i.test(id) ? 2e6 : /^dall-e-3/i.test(id) ? 1e6 : /^dall-e/i.test(id) ? 5e5 : 0) + (parseFloat((id.match(/(\d+(?:\.\d+)?)(?!.*\d)/) || [0, 0])[1]) || 0) * 1000 - (/mini/i.test(id) ? 100 : 0) - id.length;
+  return ids.sort((a, b) => rank(b) - rank(a));
+}
+let oaAutoModel = '';
+async function resolveImageModel() {
+  if (IMG.oaImgModel) return IMG.oaImgModel;
+  if (oaAutoModel) return oaAutoModel;
+  const list = await openaiImageModels();
+  if (!list.length) throw { message: 'Your OpenAI account lists no image models. Image generation may need organisation verification in the OpenAI dashboard (Settings → Organization → General).' };
+  return oaAutoModel = list[0];
+}
 // OpenAI Images API. Picks the nearest supported size, then crops/scales to exactly w x h for scenes.
-async function openaiImage(prompt, w, h, { cutout = false, quality = 'medium' } = {}) {
+async function openaiImage(prompt, w, h, { cutout = false, quality = 'medium', _retry = false } = {}) {
+  const opts_retry = { done: _retry };
   const c = LLM.cfg; if (!c.oaKey) throw { message: 'Add your OpenAI API key in Model settings (OpenAI-compatible provider) to paint with OpenAI.' };
-  const model = IMG.oaImgModel || 'gpt-image-1', dalle = /^dall-e/i.test(model), ar = w / h;
+  let model = await resolveImageModel(); const dalle = /^dall-e/i.test(model), ar = w / h;
   const size = dalle ? (ar > 1.2 ? '1792x1024' : ar < 0.83 ? '1024x1792' : '1024x1024') : (ar > 1.2 ? '1536x1024' : ar < 0.83 ? '1024x1536' : '1024x1024');
-  const body = { model, prompt, size, n: 1, ...(dalle ? { response_format: 'b64_json' } : { quality, output_format: 'png', ...(cutout ? { background: 'transparent' } : {}) }) };
+  const body = { model, prompt, size, n: 1, ...(dalle ? { response_format: 'b64_json' } : { ...(/^gpt-image/i.test(model) ? { quality } : {}), output_format: 'png', ...(cutout ? { background: 'transparent' } : {}) }) };
   let r; try { r = await fetch((c.oaBase || 'https://api.openai.com/v1').replace(/\/$/, '') + '/images/generations', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + c.oaKey }, body: JSON.stringify(body) }); }
   catch { throw { message: 'Could not reach OpenAI from this page. Inside claude.ai other hosts are blocked; use the Netlify site.' }; }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw { message: 'OpenAI said: ' + (j.error?.message || 'HTTP ' + r.status) };
+  if (!r.ok && /does not exist|model_not_found|not found/i.test(j.error?.message || j.error?.code || '') && !opts_retry.done) {
+    const list = await openaiImageModels().catch(() => []), next = list.find(m => m !== model);
+    if (next) { opts_retry.done = true; const keep = IMG.oaImgModel; IMG.oaImgModel = next; try { const res = await openaiImage(prompt, w, h, { cutout, quality, _retry: true }); oaAutoModel = next; return res; } finally { IMG.oaImgModel = keep; } }
+  }
+  if (!r.ok) throw { message: 'OpenAI said: ' + (j.error?.message || 'HTTP ' + r.status) + (/does not exist/i.test(j.error?.message || '') ? ' Press "Find my image models" in Model settings to pick one your account has.' : '') };
   const b64 = j.data?.[0]?.b64_json; if (!b64) throw { message: 'OpenAI answered without an image.' };
   const bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
   let blob = new Blob([u8], { type: 'image/png' });
@@ -1486,7 +1513,7 @@ async function openaiImage(prompt, w, h, { cutout = false, quality = 'medium' } 
     cv2.getContext('2d').drawImage(im, (w - im.width * k) / 2, (h - im.height * k) / 2, im.width * k, im.height * k);
     blob = await new Promise(res => cv2.toBlob(res, 'image/jpeg', 0.92));
   }
-  return { blob };
+  return { blob, model };
 }
 // One entry point for every picture the app paints.
 async function paint(prompt, w, h, opts = {}) { return imgRoute() === 'openai' ? openaiImage(prompt, w, h, opts) : spicy(prompt, w, h); }
@@ -1768,17 +1795,30 @@ $('#settingsBtn').addEventListener('click', () => {
   showProv(); $('#settings').hidden = false;
 });
 $('#provSel').addEventListener('change', showProv);
+$('#oaImgFind').addEventListener('click', async () => {
+  const out = $('#oaImgFound'), b = $('#oaImgFind'), saved = { key: LLM.cfg.oaKey, base: LLM.cfg.oaBase };
+  LLM.cfg.oaKey = $('#oaKey').value.trim(); LLM.cfg.oaBase = $('#oaBase').value.trim() || 'https://api.openai.com/v1';
+  b.disabled = true; out.textContent = 'Asking OpenAI which image models your key can use…';
+  try {
+    const list = await openaiImageModels();
+    $('#oaImgList').innerHTML = list.map(m => `<option value="${esc(m)}">`).join('');
+    if (!list.length) out.textContent = 'Your OpenAI account lists no image models. Image generation may need organisation verification in the OpenAI dashboard (Settings → Organization → General).';
+    else { if (!$('#oaImgModel').value.trim() || !list.includes($('#oaImgModel').value.trim())) $('#oaImgModel').value = list[0]; out.textContent = `Your account offers: ${list.join(', ')}. Using ${$('#oaImgModel').value}; press Test to try it.`; }
+  } catch (e) { out.textContent = e.message || String(e); }
+  finally { b.disabled = false; Object.assign(LLM.cfg, saved); }
+});
 $('#oaImgTest').addEventListener('click', async () => {
   const out = $('#oaImgTestOut'), b = $('#oaImgTest'), pic = $('#oaImgTestPic');
   const saved = { key: LLM.cfg.oaKey, base: LLM.cfg.oaBase, model: IMG.oaImgModel };
-  LLM.cfg.oaKey = $('#oaKey').value.trim(); LLM.cfg.oaBase = $('#oaBase').value.trim() || 'https://api.openai.com/v1'; IMG.oaImgModel = $('#oaImgModel').value.trim() || 'gpt-image-1';
+  LLM.cfg.oaKey = $('#oaKey').value.trim(); LLM.cfg.oaBase = $('#oaBase').value.trim() || 'https://api.openai.com/v1'; IMG.oaImgModel = $('#oaImgModel').value.trim(); oaAutoModel = '';
   if (!LLM.cfg.oaKey) { out.textContent = 'Paste your OpenAI API key above first (Provider: OpenAI-compatible).'; Object.assign(LLM.cfg, { oaKey: saved.key, oaBase: saved.base }); IMG.oaImgModel = saved.model; return; }
-  b.disabled = true; pic.hidden = true; out.textContent = `Painting a test image with ${IMG.oaImgModel} (low quality, about a cent)…`;
+  b.disabled = true; pic.hidden = true; out.textContent = 'Painting a test image (low quality, about a cent)…';
   const t0 = performance.now();
   try {
     const r = await openaiImage('A small shiny red apple with one green leaf, studio photo, centred.', 1024, 1024, { cutout: true, quality: 'low' });
     pic.src = URL.createObjectURL(r.blob); pic.hidden = false;
-    out.textContent = `Works: ${IMG.oaImgModel} answered in ${((performance.now() - t0) / 1000).toFixed(1)} s (${Math.round(r.blob.size / 1024)} KB). The checkerboard shows through if the background came back transparent.`;
+    const asked = $('#oaImgModel').value.trim();
+    out.textContent = (asked && asked !== r.model ? `Your account has no "${asked}", so it used ${r.model} instead. ` : '') + `Works: ${r.model} answered in ${((performance.now() - t0) / 1000).toFixed(1)} s (${Math.round(r.blob.size / 1024)} KB). The checkerboard shows through if the background came back transparent.`;
   } catch (e) { out.textContent = e.message || String(e); }
   finally { b.disabled = false; Object.assign(LLM.cfg, { oaKey: saved.key, oaBase: saved.base }); IMG.oaImgModel = saved.model; }
 });
@@ -1793,7 +1833,8 @@ $('#hfTest').addEventListener('click', async () => {
 });
 $('#setClose').addEventListener('click', () => {
   Object.assign(LLM.cfg, { provider: $('#provSel').value, tier: $('#tierSel').value, anKey: $('#anKey').value.trim(), anModel: $('#anModel').value.trim() || 'claude-sonnet-5-5', oaBase: $('#oaBase').value.trim(), oaKey: $('#oaKey').value.trim(), oaModel: $('#oaModel').value.trim() || 'gpt-4o' });
-  Object.assign(IMG, { mode: $('#imgSel').value, oaImgModel: $('#oaImgModel').value.trim() || 'gpt-image-1', space: $('#hfSpace').value.trim() || 'MarkTheArtist/Spicy-krea2', token: $('#hfToken').value.trim() }); lsSet('as.img', IMG);
+  if ($('#oaImgModel').value.trim()) lsSet('as.oaImgModelChosen', true); oaAutoModel = '';
+  Object.assign(IMG, { mode: $('#imgSel').value, oaImgModel: $('#oaImgModel').value.trim(), space: $('#hfSpace').value.trim() || 'MarkTheArtist/Spicy-krea2', token: $('#hfToken').value.trim() }); lsSet('as.img', IMG);
   LLM.save(); badge();
   const pr = JSON.stringify(syncPrefs()); if (pr !== lsGet('as.prefsSent', '')) { lsSet('as.prefsSent', pr); lsSet('as.prefsAt', new Date().toISOString()); syncChanged(); } $('#settings').hidden = true; if (S.P && !S.P.chat.length) renderChat();
 });
