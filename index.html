@@ -422,14 +422,28 @@ function computeAlpha(c, bgr) {
   if (transparentBorder / border > 0.3 || !bgr.on) { for (let i = 0; i < w * h; i++) A[i] = data[i * 4 + 3]; return A; }
   const ch = k => edge.map(i => data[i * 4 + k]).sort((a, b) => a - b)[edge.length >> 1];
   const bg = [ch(0), ch(1), ch(2)], tol2 = bgr.tol * bgr.tol * 3;
-  const near = i => { const r = data[i * 4] - bg[0], g = data[i * 4 + 1] - bg[1], b = data[i * 4 + 2] - bg[2]; return r * r + g * g + b * b <= tol2; };
+  // Region growing from the border. On a saturated backdrop (green or magenta screen) a pixel
+  // joins when its colour points the same way as the backdrop's (chroma match), which follows
+  // lighting gradients but stops at fur and skin. On a neutral backdrop it must stay close.
+  const d2 = (i, c) => { const r = data[i * 4] - c[0], g = data[i * 4 + 1] - c[1], b = data[i * 4 + 2] - c[2]; return r * r + g * g + b * b; };
+  const bgGray = (bg[0] + bg[1] + bg[2]) / 3, cb = [bg[0] - bgGray, bg[1] - bgGray, bg[2] - bgGray], cn2 = cb[0] ** 2 + cb[1] ** 2 + cb[2] ** 2;
+  const saturated = Math.sqrt(cn2) > 28;
+  const keyness = i => { const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2], m = (r + g + b) / 3; return ((r - m) * cb[0] + (g - m) * cb[1] + (b - m) * cb[2]) / cn2; };
+  const thr = 0.62 - bgr.tol / 300;
+  const joins = j => d2(j, bg) <= tol2 || (saturated && keyness(j) > thr);
   A.fill(255);
   const q = new Int32Array(w * h); let qh = 0, qt = 0;
-  for (const i of edge) if (A[i] && near(i)) { A[i] = 0; q[qt++] = i; }
+  for (const i of edge) if (A[i] && joins(i)) { A[i] = 0; q[qt++] = i; }
   while (qh < qt) {
     const i = q[qh++], x = i % w, y = (i / w) | 0;
     const n = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1];
-    for (const j of n) if (j >= 0 && A[j] && near(j)) { A[j] = 0; q[qt++] = j; }
+    for (const j of n) if (j >= 0 && A[j] && joins(j)) { A[j] = 0; q[qt++] = j; }
+  }
+  if (saturated) {
+    // despill: strip the backdrop's colour cast from kept pixels near it
+    const img = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h), D = img.data;
+    for (let i = 0; i < w * h; i++) { if (!A[i]) continue; const k = keyness(i); if (k <= 0) continue; const f = Math.min(k, 1); for (let ch = 0; ch < 3; ch++) D[i * 4 + ch] = clamp(D[i * 4 + ch] - cb[ch] * f, 0, 255); }
+    c.getContext('2d').putImageData(img, 0, 0);
   }
   const B = new Uint8ClampedArray(A);
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
