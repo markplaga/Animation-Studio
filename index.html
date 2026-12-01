@@ -88,6 +88,18 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
 .overlay{position:fixed;inset:0;background:#0009;display:grid;place-items:center;padding:16px;z-index:10}
 .sheet{background:var(--panel);border-radius:14px;padding:18px;width:min(520px,100%);max-height:90vh;overflow:auto;border:1px solid var(--line)}
 .hint{font-size:13px;color:var(--dim);margin:6px 0}
+body.rigview{height:100%;display:block}
+body.rigview header.top,body.rigview .right,body.rigview .transport,body.rigview .stagehud{display:none}
+body.rigview .studio{height:100%;grid-template-columns:320px minmax(0,1fr);grid-template-areas:none}
+body.rigview .center,body.rigview .left{grid-area:auto}
+body.rigview .center{min-height:0;grid-template-rows:minmax(0,1fr)}
+body.rigview .stagewrap{padding:0}
+body.rigview #stage{border-radius:0;box-shadow:none}
+.rigbar{position:absolute;right:12px;top:12px;display:flex;gap:6px;align-items:center;background:#000a;padding:6px;border-radius:10px;color:#fff}
+.rigbar button{background:#ffffff1a;color:#fff;border-color:#ffffff33;min-height:32px;padding:4px 10px}
+.rigbar span{font-variant-numeric:tabular-nums;min-width:48px;text-align:center;font-size:13px}
+.righint{position:absolute;left:12px;bottom:10px;color:#fffc;font-size:12px;background:#0008;padding:3px 8px;border-radius:6px}
+@media(max-width:760px){body.rigview{height:auto}body.rigview .studio{grid-template-columns:minmax(0,1fr);height:auto}body.rigview .center{min-height:60svh}}
 .hint a,.howto a,.keylink{color:var(--joint)}
 .keylink{font-size:13px;font-weight:600;white-space:nowrap}
 .getkey{font-weight:600;color:var(--joint);white-space:nowrap;padding:7px 4px}
@@ -227,6 +239,11 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
     <div class="stagewrap" id="stageWrap">
       <canvas id="stage" aria-label="Stage. Drag a piece to rotate it on its joint; drag the body to move the character; scroll to resize."></canvas>
       <div class="stagehud"><span class="chip" id="hud"></span></div>
+      <div class="rigbar" id="rigbar" hidden>
+        <button id="zoomOut" aria-label="Zoom out">−</button><span id="zoomLbl">100%</span><button id="zoomIn" aria-label="Zoom in">+</button>
+        <button id="zoomFit">Fit</button><button id="rigExit">Exit rig view</button>
+      </div>
+      <div class="righint" id="righint" hidden>Scroll or +/− to zoom · drag empty space to pan · 0 to fit</div>
       <div class="drop" id="drop" hidden>Drop a character image</div>
     </div>
     <div class="transport">
@@ -831,8 +848,8 @@ const cv = $('#stage'), ctx = cv.getContext('2d');
 let CW = 0, CH = 0, DPR = 1;
 function fitStage() {
   const wrap = $('#stageWrap'), a = ASPECTS[S.P?.aspect || '16:9'];
-  const aw = wrap.clientWidth - 28, ah = wrap.clientHeight - 28;
-  let w = aw, h = aw * a.h / a.w; if (h > ah) { h = ah; w = ah * a.w / a.h; }
+  const pad = S.rigView ? 0 : 28, aw = wrap.clientWidth - pad, ah = wrap.clientHeight - pad;
+  let w = aw, h = aw * a.h / a.w; if (S.rigView) h = ah; else if (h > ah) { h = ah; w = ah * a.w / a.h; }
   CW = Math.max(100, Math.floor(w)); CH = Math.max(100, Math.floor(h)); DPR = Math.min(2, devicePixelRatio || 1);
   cv.width = CW * DPR; cv.height = CH * DPR; cv.style.width = CW + 'px'; cv.style.height = CH + 'px';
 }
@@ -841,6 +858,7 @@ stageRO.observe($('#stageWrap'));
 
 function rootState() { const pl = S.P.placement; return Object.assign({ x: pl.x, y: pl.y, rot: pl.rot, scale: 1, flip: pl.flip }, S.root || {}); }
 function baseMatrix() {
+  if (S.rigView) { const img = S.P.image, v = S.view, k = Math.min(CW / img.w, CH / img.h) * 0.9 * v.zoom; return new DOMMatrix().translate(CW / 2 + v.x, CH / 2 + v.y).scale(k).translate(-img.w / 2, -img.h / 2); }
   const r = rootState(), img = S.P.image, k = (CH * S.P.placement.h * (r.scale || 1)) / img.h;
   return new DOMMatrix().translate(r.x * CW, r.y * CH).rotate(r.rot || 0).scale(k * (r.flip ? -1 : 1), k).translate(-img.w / 2, -img.h / 2);
 }
@@ -855,6 +873,10 @@ function computeMats(rest) {
 }
 const drawOrder = () => S.order.map((p, i) => [p, i]).sort((a, b) => ((a[0].z ?? 0) - (b[0].z ?? 0)) || (a[1] - b[1])).map(a => a[0]);
 function drawBackground() {
+  if (S.rigView) {
+    const c = (S.checker ||= (() => { const t = document.createElement('canvas'); t.width = t.height = 32; const g = t.getContext('2d'); g.fillStyle = '#3a3940'; g.fillRect(0, 0, 32, 32); g.fillStyle = '#45444c'; g.fillRect(0, 0, 16, 16); g.fillRect(16, 16, 16, 16); return t; })());
+    ctx.fillStyle = ctx.createPattern(c, 'repeat'); ctx.fillRect(0, 0, CW, CH); return;
+  }
   if (S.bgImg) {
     const iw = S.bgImg.width, ih = S.bgImg.height, k = Math.max(CW / iw, CH / ih);
     ctx.drawImage(S.bgImg, (CW - iw * k) / 2, (CH - ih * k) / 2, iw * k, ih * k); return;
@@ -871,7 +893,7 @@ function draw() {
   drawBackground();
   if (!S.P || !S.img || !S.order.length) return;
   const M0 = computeMats(S.edit);
-  const dm = new DOMMatrix([DPR, 0, 0, DPR, 0, 0]), blend = S.bgImg && S.P.blend !== false && !S.edit;
+  const dm = new DOMMatrix([DPR, 0, 0, DPR, 0, 0]), blend = S.bgImg && S.P.blend !== false && !S.edit && !S.rigView;
   const L = blend ? (S.layer ||= document.createElement('canvas')) : null, lc = L ? L.getContext('2d') : ctx;
   if (L) { if (L.width !== cv.width || L.height !== cv.height) { L.width = cv.width; L.height = cv.height; } lc.setTransform(1, 0, 0, 1, 0, 0); lc.clearRect(0, 0, L.width, L.height); }
   if (blend) drawContactShadow(M0);
@@ -944,6 +966,9 @@ let drag = null;
 cv.addEventListener('pointerdown', e => {
   if (!S.P || !S.img) return;
   const pt = evPt(e); cv.setPointerCapture(e.pointerId);
+  if (S.rigView && (e.button === 1 || e.button === 0 && !(S.edit ? (computeMats(true), hitPart(pt) || nearHandle(pt)) : (computeMats(false), hitPart(pt)?.parent)))) {
+    drag = { kind: 'pan', x0: pt.x, y0: pt.y, vx: S.view.x, vy: S.view.y }; cv.style.cursor = 'grabbing'; return;
+  }
   if (S.edit) {
     computeMats(true); const M = baseMatrix(), inv = M.inverse(), l = inv.transformPoint(new DOMPoint(pt.x, pt.y));
     const p = partById(S.sel), tol = 12 / Math.hypot(M.a, M.b);
@@ -964,6 +989,7 @@ cv.addEventListener('pointerdown', e => {
   if (p && p.parent) {
     const q = pivotWorld(p, baseMatrix()), m = S.mats[p.id], flipSign = (m.a * m.d - m.b * m.c) < 0 ? -1 : 1;
     drag = { kind: 'rot', p, q, a0: Math.atan2(pt.y - q.y, pt.x - q.x), v0: S.pose[p.id] || 0, s: flipSign }; select(p.id);
+  } else if (p && S.rigView) { select(p.id);
   } else if (p) {
     const pl = S.P.placement;
     if (e.shiftKey || e.altKey) { const c = { x: pl.x * CW, y: pl.y * CH }; drag = { kind: 'rotRoot', c, a0: Math.atan2(pt.y - c.y, pt.x - c.x), v0: pl.rot }; }
@@ -971,8 +997,16 @@ cv.addEventListener('pointerdown', e => {
     select(p.id);
   }
 });
+// Is the pointer on a handle (vertex or pivot) of the selected piece? Used so pan never steals an edit.
+function nearHandle(pt) {
+  const p = partById(S.sel); if (!p) return false; const M = baseMatrix(), l = M.inverse().transformPoint(new DOMPoint(pt.x, pt.y)), tol = 14 / Math.hypot(M.a, M.b);
+  if (Math.hypot(l.x - p.pivot[0], l.y - p.pivot[1]) < tol) return true;
+  for (let i = 0; i < p.polygon.length; i += 2) if (Math.hypot(l.x - p.polygon[i], l.y - p.polygon[i + 1]) < tol) return true;
+  return inPoly(p.polygon, l.x, l.y);
+}
 cv.addEventListener('pointermove', e => {
   if (!drag) return; const pt = evPt(e);
+  if (drag.kind === 'pan') { S.view.x = drag.vx + pt.x - drag.x0; S.view.y = drag.vy + pt.y - drag.y0; draw(); return; }
   if (drag.kind === 'rot') {
     const a = Math.atan2(pt.y - drag.q.y, pt.x - drag.q.x); let d = (a - drag.a0) / D2R; d = ((d + 540) % 360) - 180;
     const p = drag.p; S.pose[p.id] = clamp(drag.v0 + d * drag.s, p.min ?? -180, p.max ?? 180); syncPartRow(p.id);
@@ -989,7 +1023,7 @@ cv.addEventListener('pointermove', e => {
   }
   draw();
 });
-const endDrag = () => { if (!drag) return; const k = drag.kind; drag = null; if (k === 'pivot' || k === 'vert' || k === 'box') rebuildSoon(); else { S.P.pose = { ...S.pose }; saveSoon(); updateSpec(); } };
+const endDrag = () => { if (!drag) return; const k = drag.kind; drag = null; cv.style.cursor = ''; if (k === 'pan') return; if (k === 'pivot' || k === 'vert' || k === 'box') rebuildSoon(); else { S.P.pose = { ...S.pose }; saveSoon(); updateSpec(); } };
 cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
 cv.addEventListener('contextmenu', e => { if (S.edit) e.preventDefault(); });
 cv.addEventListener('dblclick', e => {
@@ -1001,6 +1035,7 @@ cv.addEventListener('dblclick', e => {
   p.polygon.splice(best * 2 + 2, 0, Math.round(l.x), Math.round(l.y)); rebuildSoon(); draw();
 });
 cv.addEventListener('wheel', e => {
+  if (S.rigView && S.P && !(S.edit && S.P.kit && e.shiftKey)) { e.preventDefault(); const pt = evPt(e); zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, pt.x, pt.y); return; }
   if (S.edit && S.P?.kit) { const p = partById(S.sel); if (!p?.box) return; e.preventDefault(); const f = e.deltaY < 0 ? 1.04 : 0.96, [x, y, w, h] = p.box; p.box = [x + w * (1 - f) / 2, y + h * (1 - f) / 2, w * f, h * f].map(Math.round); p.polygon = boxPoly(p.box); rebuildSoon(); draw(); return; }
   if (!S.P || S.edit) return; e.preventDefault(); S.P.placement.h = +clamp(S.P.placement.h * (e.deltaY < 0 ? 1.05 : 0.95), 0.1, 3).toFixed(3); S.root = null; fillProfileForm(); draw(); saveSoon(); }, { passive: false });
 
@@ -1893,8 +1928,30 @@ $('#cGo').addEventListener('click', createCharacter);
 $('#cClose').addEventListener('click', () => { if (S.creating) S.creating.cancel = true; $('#create').hidden = true; });
 
 /* ---------- tabs & settings ---------- */
-function setTab(t) { $$('[role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t)); $$('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== t); lsSet('as.tab', t); }
-$$('[role=tab]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+function setTab(t) { $$('[role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t)); $$('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== t); lsSet('as.tab', t); if (t !== 'rig') setRigView(false); }
+// Focused rig view: only the left panel and the character, with zoom and pan.
+function setRigView(on) {
+  on = !!on; if (S.rigView === on) return;
+  S.rigView = on; document.body.classList.toggle('rigview', on); $('#rigbar').hidden = !on; $('#righint').hidden = !on;
+  if (on) { stopAnim(); S.anim = null; S.root = null; S.t = 0; $('#animSel').value = ''; S.pose = { ...(S.P?.pose || {}) }; syncAllRows(); S.view = { zoom: 1, x: 0, y: 0 }; }
+  requestAnimationFrame(() => { fitStage(); draw(); updateZoomLbl(); });
+}
+function updateZoomLbl() { if (S.view) $('#zoomLbl').textContent = Math.round(S.view.zoom * 100) + '%'; }
+function zoomAt(f, cx = CW / 2, cy = CH / 2) {
+  if (!S.P) return; const before = baseMatrix().inverse().transformPoint(new DOMPoint(cx, cy));
+  S.view.zoom = clamp(S.view.zoom * f, 0.2, 12);
+  const after = baseMatrix().transformPoint(before); S.view.x += cx - after.x; S.view.y += cy - after.y;
+  draw(); updateZoomLbl();
+}
+$$('[role=tab]').forEach(b => b.addEventListener('click', () => { setTab(b.dataset.tab); if (b.dataset.tab === 'rig') setRigView(true); }));
+$('#zoomIn').addEventListener('click', () => zoomAt(1.25)); $('#zoomOut').addEventListener('click', () => zoomAt(0.8));
+$('#zoomFit').addEventListener('click', () => { S.view = { zoom: 1, x: 0, y: 0 }; draw(); updateZoomLbl(); });
+$('#rigExit').addEventListener('click', () => setRigView(false));
+document.addEventListener('keydown', e => {
+  if (!S.rigView || /input|textarea|select/i.test(document.activeElement?.tagName || '')) return;
+  if (e.key === '+' || e.key === '=') zoomAt(1.25); else if (e.key === '-' || e.key === '_') zoomAt(0.8);
+  else if (e.key === '0') { S.view = { zoom: 1, x: 0, y: 0 }; draw(); updateZoomLbl(); } else if (e.key === 'Escape') setRigView(false);
+});
 function badge() { const r = imgRoute(); $('#llmBadge').textContent = 'Model: ' + LLM.label() + ' · Images: ' + (r === 'openai' ? 'OpenAI' : r === 'hf' ? 'Spicy on Hugging Face' + (IMG.token ? '' : ' (no token)') : 'Spicy connector'); }
 function showProv() {
   $$('[data-prov]').forEach(d => d.hidden = d.dataset.prov !== $('#provSel').value);
