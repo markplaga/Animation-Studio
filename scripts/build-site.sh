@@ -9,5 +9,6 @@ mkdir -p dist
   printf '\n</body>\n</html>\n'
 } > dist/index.html
 cp help.html dist/help.html
-mkdir -p dist/examples && cp examples/bear/bruno-hello.mp4 examples/bear/bear-full.png examples/lab/cutout-green.png examples/bear/forest-16x9.png examples/lab/bg-cabin-16x9.png dist/examples/ 2>/dev/null || true
+mkdir -p dist/examples/builtin && cp examples/builtin/* dist/examples/builtin/
+cp examples/bear/bruno-hello.mp4 dist/examples/ 2>/dev/null || true
 echo "built dist/index.html"

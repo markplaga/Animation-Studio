@@ -388,6 +388,7 @@ async function refURL(ref) {
   if (!ref) return null;
   if (urlCache[ref]) return urlCache[ref];
   if (ref.startsWith('asset:')) return urlCache[ref] = '/_blob/' + ref.slice(6);
+  if (ref.startsWith('url:')) return ref.slice(4);
   if (ref.startsWith('local:')) { const b = await idbOp('blobs', 'readonly', s => s.get(ref.slice(6))); return b ? (urlCache[ref] = URL.createObjectURL(b)) : null; }
   if (ref.startsWith('data:') || ref.startsWith('blob:')) return ref;
   return null;
@@ -732,6 +733,55 @@ function demoProfile() {
   };
 }
 
+/* ---------- built-in example: Bruno the bear ---------- */
+const EXAMPLE_BGS = [
+  { id: 'bg-example-cabin', name: 'Log cabin (example)', aspect: '16:9', w: 1344, h: 768, ref: 'url:examples/builtin/cabin.jpg', profileId: 'example-bruno', builtin: true, createdAt: 2 },
+  { id: 'bg-example-forest', name: 'Forest clearing (example)', aspect: '16:9', w: 1344, h: 768, ref: 'url:examples/builtin/forest.jpg', profileId: 'example-bruno', builtin: true, createdAt: 1 },
+];
+function bearExample() {
+  const poly = a => a.flat();
+  return {
+    id: 'example-bruno', example: true, name: 'Bruno the bear (example)', createdAt: 0, image: { ref: 'url:examples/builtin/bruno-apose.png', w: 832, h: 1216 },
+    bgRemoval: { on: true, tol: 30 }, blend: true,
+    character: { name: 'Bruno', description: 'A photoreal adult brown bear standing upright in a hand-knitted cranberry-red scarf, painted by Spicy in an A-pose on green.', facing: 'front', style: 'photoreal' },
+    rig: { parts: [
+      { id: 'body', name: 'Body', parent: null, z: 0, polygon: poly([[60,40],[780,40],[780,1190],[60,1190]]), pivot: [418, 900], min: -12, max: 12, notes: 'torso with scarf; sways at the hips' },
+      { id: 'head', name: 'Head', parent: 'body', z: 3, polygon: poly([[290,50],[545,50],[565,180],[555,290],[415,300],[280,290],[275,180]]), pivot: [418, 300], min: -30, max: 30, notes: 'nods and tilts at the neck' },
+      { id: 'arm_l_up', name: 'Upper arm (screen left)', parent: 'body', z: 1, polygon: poly([[250,400],[290,470],[275,560],[200,590],[160,560],[150,520],[200,440]]), pivot: [262, 450], min: -150, max: 150, notes: 'shoulder; positive raises it' },
+      { id: 'arm_l_lo', name: 'Forearm + paw (screen left)', parent: 'arm_l_up', z: 2, polygon: poly([[175,515],[205,600],[150,650],[75,668],[60,625],[110,540]]), pivot: [180, 555], min: -120, max: 120, notes: 'elbow' },
+      { id: 'arm_r_up', name: 'Upper arm (screen right)', parent: 'body', z: 1, polygon: poly([[582,400],[632,440],[680,520],[670,560],[630,590],[555,560],[542,470]]), pivot: [570, 450], min: -150, max: 150, notes: 'shoulder; negative raises it' },
+      { id: 'arm_r_lo', name: 'Forearm + paw (screen right)', parent: 'arm_r_up', z: 2, polygon: poly([[655,515],[722,540],[772,625],[758,678],[682,652],[628,600]]), pivot: [650, 555], min: -120, max: 120, notes: 'elbow' },
+      { id: 'leg_l', name: 'Leg (screen left)', parent: 'body', z: 1, polygon: poly([[235,780],[415,780],[410,960],[330,1120],[320,1180],[195,1180],[215,1080],[225,950]]), pivot: [320, 800], min: -45, max: 45, notes: 'hip' },
+      { id: 'leg_r', name: 'Leg (screen right)', parent: 'body', z: 1, polygon: poly([[425,780],[605,780],[620,950],[620,1080],[650,1180],[530,1180],[510,1120],[425,960]]), pivot: [515, 800], min: -45, max: 45, notes: 'hip' },
+    ] },
+    pose: {}, placement: { x: 0.5, y: 0.55, h: 0.8, rot: 0, flip: false }, aspect: '16:9', backgroundId: 'bg-example-cabin',
+    environment: { title: 'Log cabin on a winter evening', description: 'A snug log-cabin living room on a winter evening: a crackling stone fireplace throws orange light across wide pine floorboards and a braided rug, a plaid armchair sags by the window, split birch logs are stacked high, and a shelf of hand-labelled honey jars glows in the firelight while snow falls outside.', prompt: 'Cinematic wide interior photograph of a snug log-cabin living room on a winter evening, shot on a 28mm lens from the chest height of a standing person. In the centre foreground, an open stretch of worn wide-plank pine floor with a braided rag rug forms a clear floor. A crackling stone fireplace on the left throws warm orange light from the front-left; a sagging plaid armchair, a stack of split birch logs and a shelf of honey jars with handwritten labels line the walls; frosted windows show blue snowfall outside. Palette ember orange, honey amber, pine brown, cold window blue; rich filmic grade, gentle haze in the firelight. No people, no animals, no text.' },
+    animations: [
+      { id: 'dance', title: 'Little dance', duration: 4, loop: true, keyframes: [
+        { t: 0, pose: { body: 0, head: 0, arm_l_up: 0, arm_l_lo: 0, arm_r_up: 0, arm_r_lo: 0, leg_l: 0, leg_r: 0 }, root: { x: 0.5, y: 0.55 } },
+        { t: 0.5, pose: { body: 6, head: -8, arm_r_up: -40, arm_l_up: 10, leg_l: 8, leg_r: 0 }, root: { x: 0.52, y: 0.565 } },
+        { t: 1.0, pose: { body: 0, head: 0, arm_r_up: -130, arm_r_lo: -45, arm_l_up: 20, leg_l: 0 }, root: { x: 0.5, y: 0.55 } },
+        { t: 1.5, pose: { body: -6, head: 8, arm_l_up: 130, arm_l_lo: 45, arm_r_up: -20, arm_r_lo: 0, leg_r: -8 }, root: { x: 0.48, y: 0.565 } },
+        { t: 2.0, pose: { body: 0, head: 0, arm_l_up: 30, arm_l_lo: 0, leg_r: 0 }, root: { x: 0.5, y: 0.55 } },
+        { t: 2.5, pose: { body: 4, head: -5, arm_r_up: -145, arm_l_up: 145, arm_r_lo: -20, arm_l_lo: 20 }, root: { y: 0.565 } },
+        { t: 3.0, pose: { body: -5, head: 6, arm_r_lo: 35, arm_l_lo: -35, leg_l: 8 }, root: { y: 0.55 } },
+        { t: 3.5, pose: { body: 5, head: -6, arm_r_lo: -35, arm_l_lo: 35, leg_l: 0, leg_r: -8 }, root: { y: 0.565 } },
+        { t: 4.0, ease: 'inOut', pose: { body: 0, head: 0, arm_l_up: 0, arm_l_lo: 0, arm_r_up: 0, arm_r_lo: 0, leg_l: 0, leg_r: 0 }, root: { x: 0.5, y: 0.55 } } ] },
+      { id: 'hello', title: 'Warm hello', duration: 4, loop: true, keyframes: [
+        { t: 0, pose: { arm_r_up: 0, arm_r_lo: 0, arm_l_up: 0, arm_l_lo: 0, head: 0, body: 0 }, root: { y: 0.55 } },
+        { t: 0.35, pose: { arm_r_up: 12, body: -2, head: -3 }, root: { y: 0.56 } },
+        { t: 0.9, ease: 'out', pose: { arm_r_up: -75, arm_r_lo: -35, arm_l_up: -28, arm_l_lo: -15, head: 9, body: 3 }, root: { y: 0.54 } },
+        { t: 1.25, pose: { arm_r_lo: -75, head: 11 } }, { t: 1.6, pose: { arm_r_lo: -25, head: 8 } },
+        { t: 1.95, pose: { arm_r_lo: -75, head: 11, body: 4 } }, { t: 2.3, pose: { arm_r_lo: -25, head: 7 } },
+        { t: 2.7, pose: { arm_r_lo: -45, head: -5, body: -2 }, root: { y: 0.55 } },
+        { t: 3.4, pose: { arm_r_up: 0, arm_r_lo: 0, arm_l_up: 0, arm_l_lo: 0, head: 1, body: 0 }, root: { y: 0.56 } },
+        { t: 4, pose: { head: 0 }, root: { y: 0.55 } } ] },
+    ],
+    chat: [],
+  };
+}
+const EXAMPLES = () => [bearExample(), demoProfile()];
+
 /* ---------- transforms & drawing ---------- */
 const cv = $('#stage'), ctx = cv.getContext('2d');
 let CW = 0, CH = 0, DPR = 1;
@@ -1044,9 +1094,10 @@ async function saveNow() {
 function renderProfileSel() {
   const sel = $('#profileSel'); const list = [...S.profiles];
   if (S.P && !list.find(p => p.id === S.P.id)) list.unshift(S.P);
+  for (const ex of EXAMPLES()) if (!list.find(p => p.id === ex.id)) list.push(ex);
   sel.innerHTML = list.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join(''); if (S.P) sel.value = S.P.id;
 }
-$('#profileSel').addEventListener('change', e => { const p = S.profiles.find(x => x.id === e.target.value); if (p) openProfile(p); });
+$('#profileSel').addEventListener('change', e => { const p = S.profiles.find(x => x.id === e.target.value) || EXAMPLES().find(x => x.id === e.target.value); if (p) openProfile(p); });
 async function openProfile(P, imgCanvas, preKit) {
   stopAnim(); S.P = P; S.anim = null; S.root = null; S.sel = null; S.pose = { ...(P.pose || {}) };
   P.animations ||= []; P.chat ||= []; P.placement ||= { x: .5, y: .55, h: .8, rot: 0, flip: false }; P.aspect ||= '16:9'; P.environment ||= {}; P.bgRemoval ||= { on: true, tol: 30 };
@@ -1057,6 +1108,11 @@ async function openProfile(P, imgCanvas, preKit) {
   } else if (imgCanvas) S.img = imgCanvas;
   else if (P.demo && !P.image.ref) S.img = demoCanvas();
   else { try { S.img = toCanvas(await loadImg(await refURL(P.image.ref)), 1024); } catch (e) { S.img = null; $('#rigStatus').textContent = 'Image for this profile could not be loaded.'; $('#rigStatus').className = 'status err'; } }
+  if (S.img && P.image.w && P.image.h && (P.image.w !== S.img.width || P.image.h !== S.img.height) && !P.kit) {
+    // the picture loaded at a different size than the rig was written for: scale the rig to match
+    const kx = S.img.width / P.image.w, ky = S.img.height / P.image.h;
+    for (const q of P.rig.parts) { q.polygon = q.polygon.map((v, i) => Math.round(v * (i % 2 ? ky : kx))); q.pivot = [Math.round(q.pivot[0] * kx), Math.round(q.pivot[1] * ky)]; }
+  }
   if (S.img) { P.image.w = S.img.width; P.image.h = S.img.height; S.alpha = computeAlpha(S.img, P.bgRemoval); buildRig(); }
   $('#bgOn').checked = !!P.bgRemoval.on; $('#bgTol').value = P.bgRemoval.tol; $('#bgTolV').textContent = P.bgRemoval.tol;
   await setBackground(P.backgroundId, true);
@@ -1365,7 +1421,7 @@ async function useBackground(id) {
 async function renderBgs() {
   const mine = $('#bgFilter').value === 'mine', list = S.backgrounds.filter(b => !mine || b.profileId === S.P?.id).sort((a, b) => b.createdAt - a.createdAt);
   const g = $('#bgGrid');
-  g.innerHTML = `<button class="bg${!S.P?.backgroundId ? ' sel' : ''}" data-id="" title="Default stage"><span>Default stage</span></button>` + list.map(b => `<div class="bg${b.id === S.P?.backgroundId ? ' sel' : ''}" role="button" tabindex="0" data-id="${esc(b.id)}" title="${esc(b.name)}"><img alt="" data-ref="${esc(b.ref)}"><span>${esc(ASPECTS[b.aspect]?.label.split(' ')[0] || b.aspect)}</span><button class="x" data-del="${esc(b.id)}" aria-label="Delete background">×</button></div>`).join('');
+  g.innerHTML = `<button class="bg${!S.P?.backgroundId ? ' sel' : ''}" data-id="" title="Default stage"><span>Default stage</span></button>` + list.map(b => `<div class="bg${b.id === S.P?.backgroundId ? ' sel' : ''}" role="button" tabindex="0" data-id="${esc(b.id)}" title="${esc(b.name)}"><img alt="" data-ref="${esc(b.ref)}"><span>${esc(ASPECTS[b.aspect]?.label.split(' ')[0] || b.aspect)}</span>${b.builtin ? '' : `<button class="x" data-del="${esc(b.id)}" aria-label="Delete background">×</button>`}</div>`).join('');
   for (const im of g.querySelectorAll('img[data-ref]')) refURL(im.dataset.ref).then(u => { if (u) im.src = u; });
 }
 $('#bgFilter').addEventListener('change', renderBgs);
@@ -1529,7 +1585,10 @@ $('#settings').addEventListener('click', e => { if (e.target.id === 'settings') 
 async function boot() {
   setTab(lsGet('as.tab', 'rig'));
   S.store = Local;
-  await openProfile(demoProfile());
+  S.backgrounds = [...EXAMPLE_BGS];
+  await openProfile(bearExample());
+  const showcase = () => { if (S.P?.id !== 'example-bruno' || S.anim) return; setAnim(S.P.animations[0]); renderAnimSel(); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) play(); };
+  showcase();
   badge();
   if (window.claude?.use) {
     const [sample, mcp, db, assets, downloads] = await Promise.all(['sample', 'mcp', 'db', 'assets', 'downloads'].map(n => window.claude.use(n).catch(() => null)));
@@ -1539,10 +1598,10 @@ async function boot() {
   }
   if (!LLM.cfg.provider || (LLM.cfg.provider === 'claude' && !S.cap.sample && lsGet('as.llm', null) === null)) { LLM.cfg.provider = S.cap.sample ? 'claude' : 'anthropic'; }
   badge();
-  try { S.profiles = await S.store.listProfiles(); S.backgrounds = await S.store.listBackgrounds(); }
+  try { S.profiles = await S.store.listProfiles(); S.backgrounds = [...EXAMPLE_BGS, ...(await S.store.listBackgrounds())]; }
   catch (e) { status('#profStatus', 'Could not load saved profiles: ' + (e.message || e.code), true); }
   const last = S.profiles.find(p => p.id === lsGet('as.last', '')) || S.profiles.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
-  if (last) await openProfile(last); else { renderProfileSel(); renderChat(); renderBgs(); }
+  if (last) await openProfile(last); else { renderProfileSel(); renderChat(); renderBgs(); showcase(); }
 }
 window.__studioTest = { computeAlpha, maskPiece, toCanvas, loadImg };
 boot();

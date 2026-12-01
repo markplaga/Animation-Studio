@@ -14,3 +14,7 @@ To try it: *New from image* → `bear-full.png`, then *Backgrounds* → *Import 
 ## Animated
 
 `bruno-hello.mp4` / `.gif`: the A-pose bear (`../lab/cutout-green.png`), rigged into 8 pieces, playing a 4-second "Warm hello" in the cabin background (`../lab/bg-cabin-16x9.png`), with blending on. Rendered frame by frame from the app's theater.
+
+## Built-in example
+
+The app opens on **Bruno the bear (example)**: the A-pose bear, pre-rigged into 8 pieces, in the log-cabin background, playing **Little dance** (a 4-second loop at 120 bpm: hip sway, one arm up then the other, both paws overhead, a paw wiggle). **Warm hello** is the second animation. The files are in `examples/builtin/`. `bruno-dance.mp4` is a recording of the dance.
