@@ -167,7 +167,10 @@ body.rigview #stage{border-radius:0;box-shadow:none}
         <button id="addPartBtn">Add piece</button>
         <button id="checkBtn" title="Draw test poses and let the model fix the cuts">Check cuts</button>
       </div>
-      <p class="hint" id="editHint" hidden>Edit mode: drag dots to reshape the selected piece, drag the ring to move its pivot. Double-click an edge to add a point, right-click a point to remove it. Click inside another piece to select it. Painted (created) pieces: drag inside to move, scroll to resize.</p>
+      <div id="editHint" hidden>
+        <div class="row" style="margin-top:6px"><button id="delPointBtn" disabled>Remove point</button><span class="small" id="pointInfo"></span></div>
+        <p class="hint">Drag a white point to reshape the selected piece. Click a <b>+</b> between two points to add one (or drag it straight into place). Click a point to select it, then <b>Remove point</b> or press Delete. Drag the blue ring to move the pivot; click inside another piece to select it. Painted (created) pieces: drag inside to move, scroll to resize.</p>
+      </div>
       <label for="bgTol">Cut out background (tolerance <span id="bgTolV"></span>)</label>
       <div class="row"><input type="checkbox" id="bgOn" aria-label="Remove background"><input type="range" id="bgTol" min="4" max="90" class="grow"></div>
       <div class="status" id="rigStatus"></div>
@@ -943,7 +946,18 @@ function drawEditOverlay() {
   const p = partById(S.sel); if (!p) return;
   outline(p, '#e0402a');
   const m = S.mats[p.id];
-  if (!S.P.kit) for (let i = 0; i < p.polygon.length; i += 2) { const q = m.transformPoint(new DOMPoint(p.polygon[i], p.polygon[i + 1])); ctx.beginPath(); ctx.arc(q.x, q.y, 5, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = '#e0402a'; ctx.lineWidth = 2; ctx.stroke(); }
+  if (!S.P.kit) {
+    const n = p.polygon.length / 2, pt = i => m.transformPoint(new DOMPoint(p.polygon[i * 2], p.polygon[i * 2 + 1]));
+    for (let i = 0; i < n; i++) { // "+" handles halfway along each edge
+      const a = pt(i), b = pt((i + 1) % n), x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
+      ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.fillStyle = '#ffffffb0'; ctx.fill(); ctx.strokeStyle = '#2f5bea'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x - 3.5, y); ctx.lineTo(x + 3.5, y); ctx.moveTo(x, y - 3.5); ctx.lineTo(x, y + 3.5); ctx.strokeStyle = '#2f5bea'; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+    for (let i = 0; i < n; i++) {
+      const q = pt(i), sel = S.selVert === i;
+      ctx.beginPath(); ctx.arc(q.x, q.y, sel ? 7.5 : 5, 0, 7); ctx.fillStyle = sel ? '#e0402a' : '#fff'; ctx.fill(); ctx.strokeStyle = sel ? '#fff' : '#e0402a'; ctx.lineWidth = 2; ctx.stroke();
+    }
+  }
   const q = m.transformPoint(new DOMPoint(p.pivot[0], p.pivot[1]));
   ctx.beginPath(); ctx.arc(q.x, q.y, 9, 0, 7); ctx.lineWidth = 3; ctx.strokeStyle = '#7d9bff'; ctx.stroke();
   ctx.beginPath(); ctx.moveTo(q.x - 13, q.y); ctx.lineTo(q.x + 13, q.y); ctx.moveTo(q.x, q.y - 13); ctx.lineTo(q.x, q.y + 13); ctx.lineWidth = 1.5; ctx.stroke();
@@ -976,9 +990,14 @@ cv.addEventListener('pointerdown', e => {
       if (Math.hypot(l.x - p.pivot[0], l.y - p.pivot[1]) < Math.abs(tol) * 1.4) { drag = { kind: 'pivot', p }; return; }
       if (S.P.kit && p.box && inPoly(p.polygon, l.x, l.y)) { drag = { kind: 'box', p, l0: [l.x, l.y], b0: [...p.box] }; return; }
       if (!S.P.kit) for (let i = 0; i < p.polygon.length; i += 2) if (Math.hypot(l.x - p.polygon[i], l.y - p.polygon[i + 1]) < Math.abs(tol)) {
-        if (e.button === 2) { if (p.polygon.length > 6) { p.polygon.splice(i, 2); rebuildSoon(); } draw(); return; }
-        drag = { kind: 'vert', p, i }; return;
+        if (e.button === 2) { S.selVert = i / 2; removePoint(); return; }
+        S.selVert = i / 2; updatePointUI(); drag = { kind: 'vert', p, i }; draw(); return;
       }
+      if (!S.P.kit) { const n = p.polygon.length / 2; for (let k = 0; k < n; k++) {
+        const j = (k + 1) % n, mx = (p.polygon[k * 2] + p.polygon[j * 2]) / 2, my = (p.polygon[k * 2 + 1] + p.polygon[j * 2 + 1]) / 2;
+        if (Math.hypot(l.x - mx, l.y - my) < Math.abs(tol) * 1.1) { // add a point here, selected and ready to drag
+          p.polygon.splice(k * 2 + 2, 0, Math.round(mx), Math.round(my)); S.selVert = k + 1; updatePointUI(); drag = { kind: 'vert', p, i: (k + 1) * 2, added: true }; draw(); return;
+        } } }
     }
     const hits = S.order.filter(q => q.parent && inPoly(q.polygon, l.x, l.y)).sort((a, b) => polyArea(a.polygon) - polyArea(b.polygon));
     select(hits[0]?.id || rootPart().id); return;
@@ -1002,6 +1021,7 @@ function nearHandle(pt) {
   const p = partById(S.sel); if (!p) return false; const M = baseMatrix(), l = M.inverse().transformPoint(new DOMPoint(pt.x, pt.y)), tol = 14 / Math.hypot(M.a, M.b);
   if (Math.hypot(l.x - p.pivot[0], l.y - p.pivot[1]) < tol) return true;
   for (let i = 0; i < p.polygon.length; i += 2) if (Math.hypot(l.x - p.polygon[i], l.y - p.polygon[i + 1]) < tol) return true;
+  const n = p.polygon.length / 2; for (let k = 0; k < n; k++) { const j = (k + 1) % n; if (Math.hypot(l.x - (p.polygon[k * 2] + p.polygon[j * 2]) / 2, l.y - (p.polygon[k * 2 + 1] + p.polygon[j * 2 + 1]) / 2) < tol) return true; }
   return inPoly(p.polygon, l.x, l.y);
 }
 cv.addEventListener('pointermove', e => {
@@ -1032,7 +1052,7 @@ cv.addEventListener('dblclick', e => {
   let best = -1, bd = 1e9; const n = p.polygon.length / 2;
   for (let k = 0; k < n; k++) { const ax = p.polygon[k * 2], ay = p.polygon[k * 2 + 1], bx = p.polygon[((k + 1) % n) * 2], by = p.polygon[((k + 1) % n) * 2 + 1];
     const dx = bx - ax, dy = by - ay, t = clamp(((l.x - ax) * dx + (l.y - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1), d = Math.hypot(ax + dx * t - l.x, ay + dy * t - l.y); if (d < bd) { bd = d; best = k; } }
-  p.polygon.splice(best * 2 + 2, 0, Math.round(l.x), Math.round(l.y)); rebuildSoon(); draw();
+  p.polygon.splice(best * 2 + 2, 0, Math.round(l.x), Math.round(l.y)); S.selVert = best + 1; updatePointUI(); rebuildSoon(); draw();
 });
 cv.addEventListener('wheel', e => {
   if (S.rigView && S.P && !(S.edit && S.P.kit && e.shiftKey)) { e.preventDefault(); const pt = evPt(e); zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, pt.x, pt.y); return; }
@@ -1116,7 +1136,18 @@ function rigSpec() {
 function updateSpec() { $('#spec').textContent = rigSpec(); }
 
 /* ---------- UI: parts list ---------- */
-function select(id) { S.sel = id; $$('.part').forEach(d => d.classList.toggle('sel', d.dataset.id === id)); draw(); }
+function updatePointUI() {
+  const p = partById(S.sel), n = p && !S.P?.kit ? p.polygon.length / 2 : 0;
+  if (S.selVert != null && S.selVert >= n) S.selVert = null;
+  $('#delPointBtn').disabled = S.selVert == null || n <= 3;
+  $('#pointInfo').textContent = !p ? '' : S.P?.kit ? 'Painted piece: drag inside to move, scroll to resize.' : `${p.name}: ${n} points` + (S.selVert != null ? ` · point ${S.selVert + 1} selected` : '') + (n <= 3 ? ' (3 is the minimum)' : '');
+}
+function removePoint() {
+  const p = partById(S.sel); if (!p || S.P.kit || S.selVert == null) return;
+  if (p.polygon.length <= 6) { updatePointUI(); return; }
+  p.polygon.splice(S.selVert * 2, 2); S.selVert = Math.min(S.selVert, p.polygon.length / 2 - 1); updatePointUI(); rebuildSoon(); draw();
+}
+function select(id) { if (S.sel !== id) S.selVert = null; S.sel = id; setTimeout(updatePointUI); $$('.part').forEach(d => d.classList.toggle('sel', d.dataset.id === id)); draw(); }
 function renderParts() {
   const box = $('#parts'); if (!S.P) { box.innerHTML = ''; return; }
   const parts = topo(S.P.rig.parts);
@@ -1465,7 +1496,12 @@ async function checkCuts(auto) {
 }
 $('#checkBtn').addEventListener('click', () => checkCuts(false));
 $('#templateBtn').addEventListener('click', () => { if (!S.P || !S.img) return; S.P.kit = false; S.P.rig.parts = templateRig(S.img.width, S.img.height, S.alpha); S.pose = {}; S.P.pose = {}; buildRig(); renderParts(); draw(); saveSoon(); });
-$('#editBtn').addEventListener('click', () => { S.edit = !S.edit; stopAnim(); $('#editBtn').classList.toggle('on', S.edit); $('#editHint').hidden = !S.edit; if (S.edit && !S.sel) S.sel = rootPart()?.id; draw(); });
+$('#editBtn').addEventListener('click', () => { S.edit = !S.edit; stopAnim(); $('#editBtn').classList.toggle('on', S.edit); $('#editHint').hidden = !S.edit; if (S.edit && !S.sel) S.sel = rootPart()?.id; S.selVert = null; updatePointUI(); draw(); });
+$('#delPointBtn').addEventListener('click', removePoint);
+document.addEventListener('keydown', e => {
+  if (!S.edit || S.selVert == null || /input|textarea|select/i.test(document.activeElement?.tagName || '')) return;
+  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removePoint(); }
+});
 $('#jointsBtn').addEventListener('click', () => { S.joints = !S.joints; $('#jointsBtn').classList.toggle('on', S.joints); draw(); });
 $('#resetPoseBtn').addEventListener('click', () => { if (!S.P) return; stopAnim(); S.anim = null; $('#animSel').value = ''; S.root = null; S.pose = {}; S.P.pose = {}; syncAllRows(); draw(); saveSoon(); });
 $('#addPartBtn').addEventListener('click', () => {

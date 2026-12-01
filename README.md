@@ -20,7 +20,7 @@ Everything is one file: `index.html`.
 3. **Cut.** Each pixel goes to the deepest piece whose outline covers it. Overlap is built in two ways:
    - **Joint caps.** The parent keeps a disc of the child around each pivot, so a rotated limb never opens a gap at the shoulder or hip.
    - **Fill underneath.** Where a piece drawn *in front* is cut out of its parent, the hole is filled by push-pull diffusion from the surrounding pixels (colour and alpha), so the body underneath still reads as whole when the arm swings away. Pieces drawn *behind* (negative z, like a far arm) leave the parent untouched.
-4. **Pose.** Drag a piece to rotate it on its joint (clamped to its range); drag the body to move the character, shift-drag to rotate it, scroll to resize. *Edit shapes* lets you drag outline points and pivots, double-click to add a point, right-click to remove one. Cuts rebuild live.
+4. **Pose.** Drag a piece to rotate it on its joint (clamped to its range); drag the body to move the character, shift-drag to rotate it, scroll to resize. *Edit shapes* lets you drag outline points and pivots; click a **+** between two points to add one, select a point and press **Remove point** (or Delete) to remove it. Cuts rebuild live.
 5. **Direct.** Type a motion, or press *Give me ideas* for 4–5 options in the vein you describe, then click one. The model replies with keyframes; the theater plays them. Every animation is saved on the profile. *Record video* saves a WebM.
 6. **Backgrounds.** Edit the environment text or prompt, pick formats, press *Render with Spicy*. Results are saved as reusable backgrounds; choosing one also sets the stage aspect. You can import any image as a background too.
 
