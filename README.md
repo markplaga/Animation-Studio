@@ -112,6 +112,14 @@ Profiles, backgrounds and images are then kept in the browser's IndexedDB.
 
 **Profile tab → Save to file** writes a single `.animstudio.json` with everything for a character: picture, pieces and joints, poses, animations, backgrounds (images embedded), environment, chat and settings, plus API keys if you tick the box. **Back up all profiles** saves every profile in one file. **Open saved file** restores it on any device. Format: [docs/file-format.md](docs/file-format.md).
 
+## Sync across devices (Settings Hub)
+
+The **Sync across devices** panel at the bottom of *Model settings* connects the app to the Settings Hub (https://markplaga-settings-hub.netlify.app) with the hub token. App id: `animation-studio`.
+
+- **Synced:** model and image-generator choices (no API keys), and for every character its pieces, joints, pose, animations, stage placement, environment text and look. Characters merge by id: an edit on one device never loses a character added on another, and deletions are kept as dated markers.
+- **Not synced:** pictures, painted pieces, uploaded backgrounds, chats and API keys (device-only, too large for the hub's 256 KB, or secret). A character that arrives without its picture says so; open its saved file on that device once to add the picture.
+- `settings-hub-loader.js` is the hub's unmodified loader.
+
 ## Storage
 
 Inside claude.ai, profiles and backgrounds live in the artifact's shared database and images in its asset store. Elsewhere they live in the browser's IndexedDB.

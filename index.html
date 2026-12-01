@@ -349,10 +349,13 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
       <p class="hint">A GitHub login or token will not work here: Spicy runs on Hugging Face. Works when the page is opened outside claude.ai.</p>
       <div class="row"><button id="hfTest" type="button">Test with a small image</button><span class="small" id="hfTestOut"></span></div>
     </div>
+    <p class="hint" style="margin-top:18px">Sync keeps your model and image choices, and each character's pieces, joints, poses and animations, the same on every device. Pictures, chats and API keys stay on the device they were made on; use Profile → Save to file to move a picture.</p>
+    <div id="sync-panel" style="--settings-hub-accent:#e0402a;--settings-hub-accent-text:#ffffff;--settings-hub-radius:8px;border-top:1px solid var(--line);padding-top:10px;margin-top:8px"></div>
     <div class="row" style="margin-top:14px"><span class="grow"></span><button id="setClose" class="primary">Done</button></div>
   </div>
 </div>
 
+<script src="settings-hub-loader.js"></script>
 <script>
 {
 /* ---------- basics ---------- */
@@ -1114,11 +1117,12 @@ let saveT;
 function saveSoon() { if (!S.P) return; clearTimeout(saveT); saveT = setTimeout(saveNow, 900); updateSpec(); }
 async function saveNow() {
   const P = S.P; if (!P || !S.store) return; if (P.demo && !P.touched) { P.touched = true; }
-  P.updatedAt = Date.now(); P.pose = { ...(S.P.pose || {}) };
+  P.updatedAt = Date.now(); P.syncAt = new Date().toISOString(); P.pose = { ...(S.P.pose || {}) };
   if (P.demo && !P.image.ref) { try { P.image.ref = await S.store.putBlob(await new Promise(r => S.img.toBlob(r, 'image/png'))); } catch {} }
   try { await S.store.saveProfile(JSON.parse(JSON.stringify(P))); $('#profStatus').textContent = 'Saved ' + new Date().toLocaleTimeString(); $('#profStatus').className = 'status'; }
   catch (e) { $('#profStatus').textContent = 'Could not save: ' + (e.message || e.code || e); $('#profStatus').className = 'status err'; }
   if (!S.profiles.find(p => p.id === P.id)) { S.profiles.push(P); renderProfileSel(); }
+  syncChanged();
 }
 function renderProfileSel() {
   const sel = $('#profileSel'); const list = [...S.profiles];
@@ -1136,6 +1140,7 @@ async function openProfile(P, imgCanvas, preKit) {
     S.img = composeKit(P);
   } else if (imgCanvas) S.img = imgCanvas;
   else if (P.demo && !P.image.ref) S.img = demoCanvas();
+  else if (!P.image.ref) { S.img = null; status('#rigStatus', 'This character came from another device without its picture. On that device use Profile → Save to file, then Open saved file here: the picture is added and nothing else changes.', true); }
   else { try { S.img = toCanvas(await loadImg(await refURL(P.image.ref)), 1024); } catch (e) { S.img = null; $('#rigStatus').textContent = 'Image for this profile could not be loaded.'; $('#rigStatus').className = 'status err'; } }
   if (S.img && P.image.w && P.image.h && (P.image.w !== S.img.width || P.image.h !== S.img.height) && !P.kit) {
     // the picture loaded at a different size than the rig was written for: scale the rig to match
@@ -1229,7 +1234,7 @@ async function openBundle(file) {
     for (const P of b.profiles) {
       P.image.ref = await ref(P.image.ref);
       if (P.kit) for (const q of P.rig.parts) if (q.texRef) q.texRef = await ref(q.texRef);
-      if (P.image.ref) delete P.demo; P.updatedAt = Date.now();
+      if (P.image.ref) delete P.demo; P.updatedAt = Date.now(); P.syncAt = new Date().toISOString();
       await S.store.saveProfile(P);
       const i = S.profiles.findIndex(x => x.id === P.id); if (i >= 0) { S.profiles[i] = P; updated++; } else { S.profiles.push(P); added++; }
       last = P;
@@ -1238,6 +1243,8 @@ async function openBundle(file) {
     if (st.llm) { Object.assign(LLM.cfg, Object.fromEntries(Object.entries(st.llm).filter(([, v]) => v != null && v !== ''))); LLM.save(); }
     if (st.images) { Object.assign(IMG, Object.fromEntries(Object.entries(st.images).filter(([, v]) => v != null && v !== ''))); lsSet('as.img', IMG); badge(); }
     if (last) await openProfile(last);
+    if (st.llm || st.images) lsSet('as.prefsAt', new Date().toISOString());
+    syncChanged();
     out.className = 'status'; out.textContent = `Opened ${file.name}: ${added} profile${added === 1 ? '' : 's'} added, ${updated} updated, ${(b.backgrounds || []).length} background${(b.backgrounds || []).length === 1 ? '' : 's'}${st.llm?.anKey || st.images?.token ? ', API keys restored' : ''}.`;
   } catch (e) { out.className = 'status err'; out.textContent = 'Could not open the file: ' + (e.message || e.code || e); }
 }
@@ -1250,7 +1257,8 @@ $('#delProfileBtn').addEventListener('click', async e => {
   const b = e.target; if (!S.P) return;
   if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Click again to delete'; setTimeout(() => { delete b.dataset.armed; b.textContent = 'Delete profile'; }, 4000); return; }
   const id = S.P.id; try { await S.store.deleteProfile(id); } catch {}
-  S.profiles = S.profiles.filter(p => p.id !== id); delete b.dataset.armed; b.textContent = 'Delete profile';
+  const del = lsGet('as.syncDeleted', {}); del[id] = new Date().toISOString(); lsSet('as.syncDeleted', del);
+  S.profiles = S.profiles.filter(p => p.id !== id); delete b.dataset.armed; b.textContent = 'Delete profile'; syncChanged();
   openProfile(S.profiles[0] || demoProfile());
 });
 const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'character';
@@ -1697,7 +1705,8 @@ $('#hfTest').addEventListener('click', async () => {
 $('#setClose').addEventListener('click', () => {
   Object.assign(LLM.cfg, { provider: $('#provSel').value, tier: $('#tierSel').value, anKey: $('#anKey').value.trim(), anModel: $('#anModel').value.trim() || 'claude-sonnet-5-5', oaBase: $('#oaBase').value.trim(), oaKey: $('#oaKey').value.trim(), oaModel: $('#oaModel').value.trim() || 'gpt-4o' });
   Object.assign(IMG, { mode: $('#imgSel').value, space: $('#hfSpace').value.trim() || 'MarkTheArtist/Spicy-krea2', token: $('#hfToken').value.trim() }); lsSet('as.img', IMG);
-  LLM.save(); badge(); $('#settings').hidden = true; if (S.P && !S.P.chat.length) renderChat();
+  LLM.save(); badge();
+  const pr = JSON.stringify(syncPrefs()); if (pr !== lsGet('as.prefsSent', '')) { lsSet('as.prefsSent', pr); lsSet('as.prefsAt', new Date().toISOString()); syncChanged(); } $('#settings').hidden = true; if (S.P && !S.P.chat.length) renderChat();
 });
 $('#settings').addEventListener('click', e => { if (e.target.id === 'settings') $('#setClose').click(); });
 
@@ -1720,10 +1729,94 @@ async function boot() {
   badge();
   try { S.profiles = await S.store.listProfiles(); S.backgrounds = [...EXAMPLE_BGS, ...(await S.store.listBackgrounds())]; }
   catch (e) { status('#profStatus', 'Could not load saved profiles: ' + (e.message || e.code), true); }
+  startSync();
   const last = S.profiles.find(p => p.id === lsGet('as.last', '')) || S.profiles.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
   if (last) await openProfile(last); else { renderProfileSel(); renderChat(); renderBgs(); showcase(); }
 }
-window.__studioTest = { computeAlpha, maskPiece, toCanvas, loadImg };
+/* ---------- Settings Hub sync (https://markplaga-settings-hub.netlify.app/IMPLEMENTING.md) ---------- */
+const SYNC_APP = 'animation-studio', SYNC_LIMIT = 240000;
+const SYNC_KEYS = ['id', 'name', 'createdAt', 'character', 'rig', 'pose', 'placement', 'aspect', 'environment', 'animations', 'bgRemoval', 'blend', 'look', 'kit', 'kitStyle', 'kitKey', 'kitDesc', 'example', 'demo'];
+const syncPrefs = () => ({ llm: { provider: LLM.cfg.provider, tier: LLM.cfg.tier, anModel: LLM.cfg.anModel, oaBase: LLM.cfg.oaBase, oaModel: LLM.cfg.oaModel }, images: { mode: IMG.mode, space: IMG.space } });
+const syncAtOf = P => P.syncAt || new Date(P.updatedAt || P.createdAt || 0).toISOString();
+function syncChanged() { try { SettingsHub.changed(SYNC_APP); } catch {} }
+// What a character contributes to sync: everything except pictures, chat and device-only references.
+function lightProfile(P) {
+  const o = {};
+  for (const k of SYNC_KEYS) if (P[k] !== undefined && P[k] !== null) o[k] = P[k];
+  o.image = { w: P.image.w, h: P.image.h }; if (P.image.ref?.startsWith('url:')) o.image.ref = P.image.ref;
+  o.rig = { parts: P.rig.parts.map(({ texRef, ...q }) => q) };
+  if (EXAMPLE_BGS.some(b => b.id === P.backgroundId)) o.backgroundId = P.backgroundId;
+  return JSON.parse(JSON.stringify(o));
+}
+// Deterministic merge: characters keyed by id (newest savedAt wins, dated deletions), preferences newest-wins.
+function syncMerge(a = {}, b = {}, { joining } = {}) {
+  if (joining) { const hub = new Set((b.items || []).map(i => i.id)); a = { items: (a.items || []).filter(i => !hub.has(i.id)), deleted: a.deleted }; }
+  const deleted = {};
+  for (const d of [a.deleted, b.deleted]) for (const [k, t] of Object.entries(d || {})) if (!deleted[k] || t > deleted[k]) deleted[k] = t;
+  const byId = new Map();
+  for (const i of [...(a.items || []), ...(b.items || [])]) { const cur = byId.get(i.id); if (!cur || i.savedAt > cur.savedAt || (i.savedAt === cur.savedAt && JSON.stringify(i) > JSON.stringify(cur))) byId.set(i.id, i); }
+  const items = [...byId.values()].filter(i => !(deleted[i.id] >= i.savedAt))
+    .sort((x, y) => x.savedAt < y.savedAt ? -1 : x.savedAt > y.savedAt ? 1 : x.id < y.id ? -1 : x.id > y.id ? 1 : 0);
+  for (const i of items) delete deleted[i.id];
+  const pa = a.prefs ? a : null, pb = b.prefs ? b : null;
+  const pick = !pa ? pb : !pb ? pa : (pa.prefsAt || '') > (pb.prefsAt || '') ? pa : (pb.prefsAt || '') > (pa.prefsAt || '') ? pb : JSON.stringify(pa.prefs) > JSON.stringify(pb.prefs) ? pa : pb;
+  const sortedDeleted = Object.fromEntries(Object.entries(deleted).sort(([x], [y]) => x < y ? -1 : 1));
+  return { ...(pick ? { prefs: pick.prefs, prefsAt: pick.prefsAt || '' } : {}), items, deleted: sortedDeleted };
+}
+function syncGetData() {
+  const items = S.profiles.map(P => ({ id: P.id, title: P.name, savedAt: syncAtOf(P), profile: lightProfile(P) }));
+  let d = syncMerge({ prefs: syncPrefs(), prefsAt: lsGet('as.prefsAt', ''), items, deleted: lsGet('as.syncDeleted', {}) }, {});
+  while (d.items.length && JSON.stringify(d).length > SYNC_LIMIT) d = { ...d, items: d.items.slice(1) }; // oldest stay on this device only
+  return d;
+}
+async function syncApplyData(data) {
+  data = data || {};
+  if (data.prefs) {
+    Object.assign(LLM.cfg, Object.fromEntries(Object.entries(data.prefs.llm || {}).filter(([, v]) => v != null)));
+    Object.assign(IMG, Object.fromEntries(Object.entries(data.prefs.images || {}).filter(([, v]) => v != null)));
+    lsSet('as.llm', LLM.cfg); lsSet('as.img', IMG); lsSet('as.prefsAt', data.prefsAt || ''); lsSet('as.prefsSent', JSON.stringify(syncPrefs())); badge();
+  }
+  lsSet('as.syncDeleted', data.deleted || {});
+  let reopen = null;
+  for (const [id, t] of Object.entries(data.deleted || {})) {
+    const P = S.profiles.find(x => x.id === id); if (!P || syncAtOf(P) > t) continue;
+    try { await S.store.deleteProfile(id); } catch {}
+    S.profiles = S.profiles.filter(x => x.id !== id); if (S.P?.id === id) reopen = bearExample();
+  }
+  for (const it of data.items || []) {
+    const local = S.profiles.find(x => x.id === it.id);
+    if (local && syncAtOf(local) === it.savedAt) continue;
+    const r = it.profile || {}, tex = Object.fromEntries((local?.rig?.parts || []).filter(q => q.texRef).map(q => [q.id, q.texRef]));
+    const P = { ...(local || { chat: [], createdAt: r.createdAt || Date.now() }), ...r,
+      image: { ...(local?.image || {}), ...r.image, ref: r.image?.ref || local?.image?.ref || null },
+      rig: { parts: (r.rig?.parts || []).map(q => tex[q.id] ? { ...q, texRef: tex[q.id] } : q) },
+      backgroundId: r.backgroundId || local?.backgroundId || null, syncAt: it.savedAt, updatedAt: Date.now() };
+    if (!P.image.ref && P.demo) delete P.image.ref;
+    try { await S.store.saveProfile(JSON.parse(JSON.stringify(P))); } catch {}
+    if (local) S.profiles[S.profiles.indexOf(local)] = P; else S.profiles.push(P);
+    if (S.P?.id === P.id) reopen = P;
+  }
+  if (reopen && !drag) await openProfile(reopen); else renderProfileSel();
+}
+function startSync() {
+  if (!window.SettingsHub) return;
+  SettingsHub.use({
+    app: SYNC_APP, panel: '#sync-panel',
+    getData: syncGetData,
+    applyData: data => { syncApplyData(data); },
+    merge: syncMerge,
+    describe: {
+      title: 'Animation Studio',
+      ignore: ['prefsAt', 'deleted'],
+      fields: {
+        prefs: { label: 'Model and image settings' },
+        items: { label: 'character', list: { key: 'title', ignore: ['savedAt', 'id'], fields: { profile: { label: 'pieces, poses and animations' } } } },
+      },
+    },
+  }).catch(() => {});
+}
+
+window.__studioTest = { computeAlpha, maskPiece, toCanvas, loadImg, syncGetData, syncApplyData, syncMerge };
 boot();
 }
 </script>

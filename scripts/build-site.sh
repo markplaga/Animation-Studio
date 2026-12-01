@@ -9,6 +9,7 @@ mkdir -p dist
   printf '\n</body>\n</html>\n'
 } > dist/index.html
 cp help.html dist/help.html
+cp settings-hub-loader.js dist/settings-hub-loader.js
 mkdir -p dist/examples/builtin && cp examples/builtin/* dist/examples/builtin/
 cp examples/bear/bruno-hello.mp4 dist/examples/ 2>/dev/null || true
 echo "built dist/index.html"
