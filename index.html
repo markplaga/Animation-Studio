@@ -1,0 +1,1202 @@
+<title>Animation Studio</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday creative tool, a working puppet theatre
+   IDEA a paper cut-out puppet bench: pieces held with brass brads at the joints
+   PICTURE the live stage canvas, the character drawn large and movable
+   COLOUR graphite stage ground, chalk ink, vermilion accent, cobalt for joints
+   TYPE Archivo display + Inter text
+   LAYOUT laptop: rig bench | stage | director; 720px: stage then two columns; phone: stage, director, bench */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#141317);--panel:light-dark(#f4f4f6,#1d1c22);--panel2:light-dark(#e9e9ee,#26252c);
+--ink:light-dark(#16151a,#efedf2);--dim:light-dark(#5b5a66,#a3a1ad);--line:light-dark(#d6d5dd,#34333b);
+--accent:#e0402a;--accent-ink:#ffffff;--joint:light-dark(#2f5bea,#7d9bff);--ok:light-dark(#18794e,#5fd49a);--warn:light-dark(#a35200,#ffb35c);
+--stage:light-dark(#2a2830,#0d0c10)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;overflow-x:clip;display:grid;grid-template-rows:auto minmax(0,1fr)}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:22px;font-weight:800}
+h2{font-size:15px;font-weight:700}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 11px;cursor:pointer;min-height:34px}
+button:hover{border-color:var(--dim)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--joint);outline-offset:1px}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+button.on{background:var(--joint);border-color:var(--joint);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+input[type=text],input[type=number],input[type=password],input[type=url],select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;width:100%}
+textarea{resize:vertical;min-height:64px}
+input[type=range]{width:100%;accent-color:var(--accent)}
+label{display:block;color:var(--dim);font-size:13px;margin:8px 0 3px}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.grow{flex:1}
+.small{font-size:13px;color:var(--dim)}
+header.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px max(2vw,16px,env(safe-area-inset-right,0px)) 10px max(2vw,16px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line)}
+header.top .brad{width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ffd98a,#b07a1c 70%);box-shadow:0 0 0 2px var(--accent)}
+header.top select{width:auto;max-width:240px}
+.studio{display:grid;grid-template-columns:300px minmax(0,1fr) 350px;min-height:0}
+.panel{background:var(--panel);overflow:auto;min-height:0;padding:12px 14px}
+.left{border-right:1px solid var(--line)}
+.right{border-left:1px solid var(--line);display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:0}
+.center{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;background:var(--stage)}
+.stagewrap{position:relative;min-height:300px;display:grid;place-items:center;padding:14px}
+#stage{display:block;border-radius:6px;touch-action:none;box-shadow:0 0 0 1px #0006}
+.drop{position:absolute;inset:14px;border:2px dashed #fff8;border-radius:10px;display:grid;place-items:center;color:#fff;font-size:18px;background:#0008;pointer-events:none}
+.stagehud{position:absolute;left:22px;top:20px;display:flex;gap:6px;flex-wrap:wrap}
+.chip{background:#000a;color:#fff;border-radius:99px;padding:4px 10px;font-size:13px}
+.transport{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 14px;background:var(--panel);border-top:1px solid var(--line)}
+.transport select{width:auto;max-width:220px}
+.transport input[type=range]{flex:1;min-width:120px}
+.tabs{display:flex;gap:4px;margin-bottom:10px}
+.tabs button{flex:1;border-radius:8px;padding:7px 4px}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.part{border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0;background:var(--bg)}
+.part.sel{border-color:var(--joint);box-shadow:0 0 0 1px var(--joint)}
+.part .head{display:flex;gap:6px;align-items:center}
+.part .head b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.part .deg{font-variant-numeric:tabular-nums;color:var(--dim);font-size:13px;width:44px;text-align:right}
+.part details{margin-top:4px}
+.part summary{cursor:pointer;color:var(--dim);font-size:13px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.bgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin-top:8px}
+.bg{position:relative;border:2px solid transparent;border-radius:8px;overflow:hidden;cursor:pointer;background:var(--panel2);aspect-ratio:1;padding:0}
+.bg img{width:100%;height:100%;object-fit:cover;display:block}
+.bg.sel{border-color:var(--accent)}
+.bg span{position:absolute;left:4px;bottom:4px;background:#000b;color:#fff;font-size:11px;border-radius:4px;padding:1px 5px}
+.bg .x{position:absolute;right:3px;top:3px;min-height:0;padding:0 6px;font-size:12px;background:#000b;color:#fff;border:0}
+.status{font-size:13px;color:var(--dim);margin-top:6px;white-space:pre-wrap}
+.status.err{color:var(--accent)}
+.chathead{padding:12px 14px 8px;border-bottom:1px solid var(--line)}
+.log{overflow:auto;padding:10px 14px;display:flex;flex-direction:column;gap:8px}
+.msg{padding:8px 10px;border-radius:10px;max-width:92%;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.user{align-self:flex-end;background:var(--ink);color:var(--bg)}
+.msg.ai{align-self:flex-start;background:var(--bg);border:1px solid var(--line)}
+.msg.sys{align-self:center;color:var(--dim);font-size:13px;background:none;padding:2px}
+.idea{display:block;width:100%;text-align:left;margin-top:6px;background:var(--panel2)}
+.idea b{display:block}
+.idea:hover{border-color:var(--accent)}
+.compose{padding:10px 14px;border-top:1px solid var(--line);display:grid;gap:6px}
+.compose textarea{min-height:58px}
+pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;overflow:auto;max-height:340px;white-space:pre}
+.overlay{position:fixed;inset:0;background:#0009;display:grid;place-items:center;padding:16px;z-index:10}
+.sheet{background:var(--panel);border-radius:14px;padding:18px;width:min(520px,100%);max-height:90vh;overflow:auto;border:1px solid var(--line)}
+.hint{font-size:13px;color:var(--dim);margin:6px 0}
+@media(max-width:1180px){.studio{grid-template-columns:260px minmax(0,1fr) 300px}}
+@media(max-width:960px){
+ html,body{height:auto}
+ body{display:block}
+ .studio{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"c c" "r l"}
+ .center{grid-area:c;min-height:62svh}
+ .left{grid-area:l;border-right:0}
+ .right{grid-area:r;border-left:0;border-right:1px solid var(--line);max-height:80svh}
+}
+@media(max-width:640px){
+ .studio{grid-template-columns:minmax(0,1fr);grid-template-areas:"c" "r" "l"}
+ .right{border-right:0;border-top:1px solid var(--line)}
+ .center{min-height:56svh}
+}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+
+<header class="top">
+  <span class="brad" aria-hidden="true"></span>
+  <h1>Animation Studio</h1>
+  <select id="profileSel" aria-label="Character profile"></select>
+  <button class="primary" id="newBtn">New from image</button>
+  <input type="file" id="fileIn" accept="image/*" hidden>
+  <span class="grow"></span>
+  <span class="small" id="llmBadge"></span>
+  <button id="settingsBtn">Model settings</button>
+</header>
+
+<main class="studio">
+  <section class="panel left" aria-label="Rig bench">
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="rig" aria-selected="true">Rig</button>
+      <button role="tab" data-tab="bg" aria-selected="false">Backgrounds</button>
+      <button role="tab" data-tab="prof" aria-selected="false">Profile</button>
+    </div>
+
+    <div data-pane="rig">
+      <div class="row">
+        <button id="analyzeBtn" class="primary">Analyze image</button>
+        <button id="templateBtn" title="Humanoid starting rig, no model needed">Template rig</button>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <button id="editBtn">Edit shapes</button>
+        <button id="jointsBtn" class="on">Joints</button>
+        <button id="resetPoseBtn">Reset pose</button>
+        <button id="addPartBtn">Add piece</button>
+      </div>
+      <p class="hint" id="editHint" hidden>Edit mode: drag dots to reshape the selected piece, drag the ring to move its pivot. Double-click an edge to add a point, right-click a point to remove it. Click inside another piece to select it.</p>
+      <label for="bgTol">Cut out background (tolerance <span id="bgTolV"></span>)</label>
+      <div class="row"><input type="checkbox" id="bgOn" aria-label="Remove background"><input type="range" id="bgTol" min="4" max="90" class="grow"></div>
+      <div class="status" id="rigStatus"></div>
+      <div id="parts"></div>
+    </div>
+
+    <div data-pane="bg" hidden>
+      <h2 id="envTitle">Environment</h2>
+      <label for="envDesc">Description</label>
+      <textarea id="envDesc" rows="5"></textarea>
+      <label for="envPrompt">Image prompt (no character in it)</label>
+      <textarea id="envPrompt" rows="4"></textarea>
+      <div class="row" style="margin-top:6px">
+        <button id="envBtn">Rewrite from image</button>
+        <button id="copyPromptBtn">Copy prompt</button>
+      </div>
+      <label>Formats to render</label>
+      <div class="grid2" id="formats"></div>
+      <div class="row" style="margin-top:8px">
+        <button class="primary" id="renderBtn">Render with Spicy</button>
+        <button id="importBgBtn">Import image</button>
+        <input type="file" id="bgFileIn" accept="image/*" multiple hidden>
+      </div>
+      <div class="status" id="bgStatus"></div>
+      <div class="row" style="margin-top:12px">
+        <h2 class="grow">Saved backgrounds</h2>
+        <select id="bgFilter" style="width:auto"><option value="mine">This character</option><option value="all">All</option></select>
+      </div>
+      <div class="bgs" id="bgGrid"></div>
+    </div>
+
+    <div data-pane="prof" hidden>
+      <label for="pName">Name</label>
+      <input type="text" id="pName">
+      <label for="pDesc">Character notes</label>
+      <textarea id="pDesc" rows="3"></textarea>
+      <label for="pAspect">Stage aspect</label>
+      <select id="pAspect"></select>
+      <div class="grid2">
+        <div><label for="pX">X position</label><input type="number" id="pX" step="0.01"></div>
+        <div><label for="pY">Y position</label><input type="number" id="pY" step="0.01"></div>
+        <div><label for="pH">Height (of stage)</label><input type="number" id="pH" step="0.01"></div>
+        <div><label for="pRot">Rotation°</label><input type="number" id="pRot" step="1"></div>
+      </div>
+      <label class="row" style="color:var(--ink)"><input type="checkbox" id="pFlip"> Mirror horizontally</label>
+      <div class="row" style="margin-top:10px">
+        <button id="exportBtn">Export profile JSON</button>
+        <button id="copySpecBtn">Copy rig spec</button>
+        <button id="delProfileBtn">Delete profile</button>
+      </div>
+      <div class="status" id="profStatus"></div>
+      <label>Rig spec (what the model reads)</label>
+      <pre class="spec" id="spec"></pre>
+    </div>
+  </section>
+
+  <section class="center" aria-label="Theater">
+    <div class="stagewrap" id="stageWrap">
+      <canvas id="stage" aria-label="Stage. Drag a piece to rotate it on its joint; drag the body to move the character; scroll to resize."></canvas>
+      <div class="stagehud"><span class="chip" id="hud"></span></div>
+      <div class="drop" id="drop" hidden>Drop a character image</div>
+    </div>
+    <div class="transport">
+      <button id="playBtn" aria-label="Play">Play</button>
+      <select id="animSel" aria-label="Animation"></select>
+      <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Timeline">
+      <span class="small" id="tLabel" style="font-variant-numeric:tabular-nums">0.0s</span>
+      <label class="row" style="margin:0;color:var(--ink)"><input type="checkbox" id="loopChk" checked> Loop</label>
+      <button id="delAnimBtn" title="Delete this animation">Delete</button>
+      <button id="recBtn">Record video</button>
+    </div>
+  </section>
+
+  <section class="panel right" aria-label="Director">
+    <div class="chathead">
+      <h2>Director</h2>
+      <div class="small">Ask for a motion, or for ideas to pick from. The model only moves the joints it has.</div>
+    </div>
+    <div class="log" id="log" aria-live="polite"></div>
+    <form class="compose" id="compose">
+      <textarea id="promptIn" placeholder="e.g. wave hello, then hop twice to the right"></textarea>
+      <div class="row">
+        <button type="button" id="ideasBtn">Give me ideas</button>
+        <span class="grow"></span>
+        <button type="button" id="stopBtn" hidden>Stop</button>
+        <button type="submit" class="primary" id="sendBtn">Send</button>
+      </div>
+    </form>
+  </section>
+</main>
+
+<div class="overlay" id="settings" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="setTitle">
+    <h2 id="setTitle" style="font-size:20px">Model settings</h2>
+    <p class="hint">Which large language model reads the image, writes environments and directs the puppet. Keys stay in this browser only.</p>
+    <label for="provSel">Provider</label>
+    <select id="provSel">
+      <option value="claude">Claude in this artifact (your Claude account)</option>
+      <option value="anthropic">Anthropic API (own key)</option>
+      <option value="openai">OpenAI-compatible (OpenAI, OpenRouter, Ollama, LM Studio)</option>
+    </select>
+    <div data-prov="claude">
+      <label for="tierSel">Model tier</label>
+      <select id="tierSel"><option value="default">Balanced</option><option value="complex">Most capable (slower)</option><option value="quick">Fastest</option></select>
+      <p class="hint" id="claudeAvail"></p>
+    </div>
+    <div data-prov="anthropic" hidden>
+      <label for="anKey">API key</label><input type="password" id="anKey" autocomplete="off">
+      <label for="anModel">Model</label><input type="text" id="anModel">
+      <p class="hint">Needs the page hosted outside claude.ai (for example GitHub Pages or a local file): claude.ai artifacts block other hosts.</p>
+    </div>
+    <div data-prov="openai" hidden>
+      <label for="oaBase">Base URL</label><input type="url" id="oaBase">
+      <label for="oaKey">API key (blank for local servers)</label><input type="password" id="oaKey" autocomplete="off">
+      <label for="oaModel">Model (must accept images for analysis)</label><input type="text" id="oaModel">
+      <p class="hint">Same hosting note as above.</p>
+    </div>
+    <div class="row" style="margin-top:14px"><span class="grow"></span><button id="setClose" class="primary">Done</button></div>
+  </div>
+</div>
+
+<script>
+{
+/* ---------- basics ---------- */
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const D2R = Math.PI / 180;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+const ASPECTS = {
+  '16:9':   { w: 16, h: 9,    gen: [1344, 768],  label: '16:9 widescreen' },
+  'iphone': { w: 9,  h: 19.5, gen: [704, 1520],  label: 'iPhone portrait' },
+  'ipad':   { w: 4,  h: 3,    gen: [1152, 864],  label: 'iPad landscape 4:3' },
+  'ipad-p': { w: 3,  h: 4,    gen: [864, 1152],  label: 'iPad portrait 3:4' },
+  '1:1':    { w: 1,  h: 1,    gen: [1024, 1024], label: 'Square' },
+};
+const SPICY_SERVER = 'Marks_Image_Creator';
+const SPICY_TOOLS = ['Spicy_krea2_mcp_generate_krea_image', 'Spicy_krea2_mcp_generate_krea'];
+
+const S = {
+  cap: {}, store: null, profiles: [], backgrounds: [],
+  P: null, img: null, alpha: null, tex: {}, order: [], mats: {},
+  pose: {}, root: null, anim: null, playing: false, t: 0, lastTs: 0,
+  edit: false, sel: null, joints: true, bgImg: null, bgId: null, busy: false, ctl: null,
+};
+
+/* ---------- storage ---------- */
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('animation-studio', 1);
+    r.onupgradeneeded = () => { const d = r.result; ['profiles', 'backgrounds', 'blobs'].forEach(n => d.objectStoreNames.contains(n) || d.createObjectStore(n)); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+const idbOp = async (store, mode, fn) => { const d = await idb(); return new Promise((res, rej) => { const tx = d.transaction(store, mode); const q = fn(tx.objectStore(store)); tx.oncomplete = () => res(q?.result); tx.onerror = () => rej(tx.error); }); };
+const urlCache = {};
+const Local = {
+  kind: 'local',
+  async listProfiles() { const all = await idbOp('profiles', 'readonly', s => s.getAll()); return all || []; },
+  saveProfile: p => idbOp('profiles', 'readwrite', s => s.put(p, p.id)),
+  deleteProfile: id => idbOp('profiles', 'readwrite', s => s.delete(id)),
+  async listBackgrounds() { return (await idbOp('backgrounds', 'readonly', s => s.getAll())) || []; },
+  saveBackground: b => idbOp('backgrounds', 'readwrite', s => s.put(b, b.id)),
+  deleteBackground: id => idbOp('backgrounds', 'readwrite', s => s.delete(id)),
+  async putBlob(blob) { const k = uid(); await idbOp('blobs', 'readwrite', s => s.put(blob, k)); return 'local:' + k; },
+};
+const Artifact = {
+  kind: 'artifact',
+  async listProfiles() { const q = await S.cap.db.collection('profiles').get(); return q.docs.map(d => { try { return JSON.parse(d.data().json); } catch { return null; } }).filter(Boolean); },
+  saveProfile: p => S.cap.db.doc('profiles/' + p.id).set({ json: JSON.stringify(p), name: p.name, updatedAt: Date.now() }),
+  deleteProfile: id => S.cap.db.doc('profiles/' + id).delete(),
+  async listBackgrounds() { const q = await S.cap.db.collection('backgrounds').get(); return q.docs.map(d => ({ ...d.data(), id: d.id })); },
+  saveBackground: b => S.cap.db.doc('backgrounds/' + b.id).set(b),
+  deleteBackground: id => S.cap.db.doc('backgrounds/' + id).delete(),
+  async putBlob(blob) { if (!S.cap.assets) return Local.putBlob(blob); const a = await S.cap.assets.upload(blob); return 'asset:' + a.id; },
+};
+async function refURL(ref) {
+  if (!ref) return null;
+  if (urlCache[ref]) return urlCache[ref];
+  if (ref.startsWith('asset:')) return urlCache[ref] = '/_blob/' + ref.slice(6);
+  if (ref.startsWith('local:')) { const b = await idbOp('blobs', 'readonly', s => s.get(ref.slice(6))); return b ? (urlCache[ref] = URL.createObjectURL(b)) : null; }
+  if (ref.startsWith('data:') || ref.startsWith('blob:')) return ref;
+  return null;
+}
+const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('image failed to load')); i.src = src; });
+
+/* ---------- LLM providers ---------- */
+const LLM = {
+  cfg: Object.assign({ provider: 'claude', tier: 'default', anKey: '', anModel: 'claude-sonnet-5-5', oaBase: 'https://api.openai.com/v1', oaKey: '', oaModel: 'gpt-4o' }, lsGet('as.llm', {})),
+  save() { lsSet('as.llm', this.cfg); badge(); },
+  ready() { const c = this.cfg; return c.provider === 'claude' ? !!S.cap.sample : c.provider === 'anthropic' ? !!c.anKey : !!c.oaBase; },
+  label() { const c = this.cfg; return c.provider === 'claude' ? 'Claude' + (S.cap.sample ? '' : ' (unavailable here)') : c.provider === 'anthropic' ? c.anModel : c.oaModel; },
+  async ask({ system, turns, images = [], onText, signal }) {
+    const c = this.cfg;
+    if (c.provider === 'claude') {
+      if (!S.cap.sample) throw new Error('Claude is only reachable when this page runs as a claude.ai artifact. Pick another provider in Model settings.');
+      const input = [{ role: 'user', content: system }, ...turns];
+      try {
+        const r = await S.cap.sample(input, { images: images.length ? images : undefined, modelTier: c.tier, cache: false, onText: onText ? ({ text }) => onText(text) : undefined, signal });
+        return r.text;
+      } catch (e) { throw new Error(sampleErr(e)); }
+    }
+    const b64s = await Promise.all(images.map(blobToB64));
+    if (c.provider === 'anthropic') {
+      const msgs = turns.map((t, i) => (i === turns.length - 1 && b64s.length) ? { role: t.role, content: [...b64s.map((b, j) => ({ type: 'image', source: { type: 'base64', media_type: images[j].type || 'image/png', data: b } })), { type: 'text', text: t.content }] } : t);
+      const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-api-key': c.anKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model: c.anModel, max_tokens: 8000, system, messages: msgs }) });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || 'Anthropic API error ' + r.status);
+      return j.content.filter(b => b.type === 'text').map(b => b.text).join('');
+    }
+    const msgs = [{ role: 'system', content: system }, ...turns.map((t, i) => (i === turns.length - 1 && b64s.length) ? { role: t.role, content: [{ type: 'text', text: t.content }, ...b64s.map((b, j) => ({ type: 'image_url', image_url: { url: `data:${images[j].type || 'image/png'};base64,${b}` } }))] } : t)];
+    const r = await fetch(c.oaBase.replace(/\/$/, '') + '/chat/completions', { method: 'POST', signal, headers: { 'content-type': 'application/json', ...(c.oaKey ? { authorization: 'Bearer ' + c.oaKey } : {}) }, body: JSON.stringify({ model: c.oaModel, messages: msgs, max_tokens: 8000 }) });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || 'API error ' + r.status);
+    return j.choices?.[0]?.message?.content || '';
+  },
+};
+function sampleErr(e) {
+  const m = { not_granted: 'Claude access was not allowed for this page.', rate_limited: 'Claude is busy or your usage limit is reached. Try again in a bit.', images_unavailable: 'This view cannot send images to Claude.', refused: 'Claude declined that request. Try rephrasing.', cancelled: 'Stopped.', session_expired: 'Sign in to Claude again.', prompt_too_large: 'Too much text for one request.', sampling_disabled: 'Claude is not available for this account here.' };
+  return m[e?.code] || e?.message || 'Claude request failed.';
+}
+const blobToB64 = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(String(f.result).split(',')[1]); f.readAsDataURL(b); });
+function parseJSON(text) {
+  const tries = [text];
+  const f = text.match(/```(?:json)?\s*([\s\S]*?)```/); if (f) tries.push(f[1]);
+  const a = text.indexOf('{'), b = text.lastIndexOf('}'); if (a >= 0 && b > a) tries.push(text.slice(a, b + 1));
+  for (const t of tries) { try { return JSON.parse(t); } catch {} }
+  return null;
+}
+
+/* ---------- image processing ---------- */
+function toCanvas(src, max = 1024) {
+  const k = Math.min(1, max / Math.max(src.width, src.height));
+  const c = document.createElement('canvas'); c.width = Math.round(src.width * k); c.height = Math.round(src.height * k);
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c;
+}
+function pixels(c) { return c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height); }
+
+function computeAlpha(c, bgr) {
+  const { width: w, height: h, data } = pixels(c);
+  const A = new Uint8ClampedArray(w * h);
+  let transparentBorder = 0, border = 0;
+  const edge = [];
+  for (let x = 0; x < w; x++) edge.push(x, (h - 1) * w + x);
+  for (let y = 0; y < h; y++) edge.push(y * w, y * w + w - 1);
+  for (const i of edge) { border++; if (data[i * 4 + 3] < 200) transparentBorder++; }
+  if (transparentBorder / border > 0.3 || !bgr.on) { for (let i = 0; i < w * h; i++) A[i] = data[i * 4 + 3]; return A; }
+  const ch = k => edge.map(i => data[i * 4 + k]).sort((a, b) => a - b)[edge.length >> 1];
+  const bg = [ch(0), ch(1), ch(2)], tol2 = bgr.tol * bgr.tol * 3;
+  const near = i => { const r = data[i * 4] - bg[0], g = data[i * 4 + 1] - bg[1], b = data[i * 4 + 2] - bg[2]; return r * r + g * g + b * b <= tol2; };
+  A.fill(255);
+  const q = new Int32Array(w * h); let qh = 0, qt = 0;
+  for (const i of edge) if (A[i] && near(i)) { A[i] = 0; q[qt++] = i; }
+  while (qh < qt) {
+    const i = q[qh++], x = i % w, y = (i / w) | 0;
+    const n = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1];
+    for (const j of n) if (j >= 0 && A[j] && near(j)) { A[j] = 0; q[qt++] = j; }
+  }
+  const B = new Uint8ClampedArray(A);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x; if (!A[i]) continue;
+    let s = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) s += A[i + dy * w + dx];
+    B[i] = s / 9;
+  }
+  for (let i = 0; i < w * h; i++) B[i] = Math.min(B[i], data[i * 4 + 3]);
+  return B;
+}
+
+function polyMask(poly, w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); g.beginPath();
+  for (let i = 0; i < poly.length; i += 2) g[i ? 'lineTo' : 'moveTo'](poly[i], poly[i + 1]);
+  g.closePath(); g.fill();
+  const d = g.getImageData(0, 0, w, h).data, m = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) m[i] = d[i * 4 + 3] > 127 ? 1 : 0;
+  return m;
+}
+function topo(parts) {
+  const out = [], seen = new Set(), byId = Object.fromEntries(parts.map(p => [p.id, p]));
+  const visit = p => { if (seen.has(p.id)) return; seen.add(p.id); if (p.parent && byId[p.parent]) visit(byId[p.parent]); out.push(p); };
+  parts.forEach(visit); return out;
+}
+function tipOf(p) {
+  let best = 0, tip = [p.pivot[0], p.pivot[1]];
+  for (let i = 0; i < p.polygon.length; i += 2) { const d = (p.polygon[i] - p.pivot[0]) ** 2 + (p.polygon[i + 1] - p.pivot[1]) ** 2; if (d > best) { best = d; tip = [p.polygon[i], p.polygon[i + 1]]; } }
+  return tip;
+}
+function capRadius(p, W) {
+  const t = tipOf(p); let ux = t[0] - p.pivot[0], uy = t[1] - p.pivot[1]; const L = Math.hypot(ux, uy) || 1; ux /= L; uy /= L;
+  let mn = 1e9, mx = -1e9;
+  for (let i = 0; i < p.polygon.length; i += 2) { const s = -(p.polygon[i] - p.pivot[0]) * uy + (p.polygon[i + 1] - p.pivot[1]) * ux; mn = Math.min(mn, s); mx = Math.max(mx, s); }
+  return clamp((mx - mn) * 0.36, 4, W * 0.08);
+}
+function pushPull(rgba, w, h, known) {
+  // rgba: Float32 premultiplied (w*h*4), known: Uint8 (1 = keep)
+  const levels = [{ w, h, c: rgba, k: Float32Array.from(known) }];
+  while (levels.at(-1).w > 2 && levels.at(-1).h > 2) {
+    const L = levels.at(-1), nw = Math.ceil(L.w / 2), nh = Math.ceil(L.h / 2);
+    const c = new Float32Array(nw * nh * 4), k = new Float32Array(nw * nh);
+    for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) {
+      let ws = 0, r = 0, g = 0, b = 0, a = 0;
+      for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
+        const sx = Math.min(L.w - 1, x * 2 + dx), sy = Math.min(L.h - 1, y * 2 + dy), si = sy * L.w + sx, wt = L.k[si];
+        if (wt > 0) { ws += wt; r += L.c[si * 4] * wt; g += L.c[si * 4 + 1] * wt; b += L.c[si * 4 + 2] * wt; a += L.c[si * 4 + 3] * wt; }
+      }
+      const i = y * nw + x; if (ws > 0) { c[i * 4] = r / ws; c[i * 4 + 1] = g / ws; c[i * 4 + 2] = b / ws; c[i * 4 + 3] = a / ws; }
+      k[i] = Math.min(1, ws);
+    }
+    levels.push({ w: nw, h: nh, c, k });
+  }
+  for (let l = levels.length - 2; l >= 0; l--) {
+    const L = levels[l], U = levels[l + 1];
+    for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
+      const i = y * L.w + x, wt = L.k[i]; if (wt >= 1) continue;
+      const fx = clamp((x + 0.5) / 2 - 0.5, 0, U.w - 1), fy = clamp((y + 0.5) / 2 - 0.5, 0, U.h - 1);
+      const x0 = fx | 0, y0 = fy | 0, x1 = Math.min(U.w - 1, x0 + 1), y1 = Math.min(U.h - 1, y0 + 1), ax = fx - x0, ay = fy - y0;
+      for (let ch = 0; ch < 4; ch++) {
+        const v = (U.c[(y0 * U.w + x0) * 4 + ch] * (1 - ax) + U.c[(y0 * U.w + x1) * 4 + ch] * ax) * (1 - ay) + (U.c[(y1 * U.w + x0) * 4 + ch] * (1 - ax) + U.c[(y1 * U.w + x1) * 4 + ch] * ax) * ay;
+        L.c[i * 4 + ch] = L.c[i * 4 + ch] * wt + v * (1 - wt);
+      }
+      L.k[i] = 1;
+    }
+  }
+  return levels[0].c;
+}
+
+function buildRig() {
+  const P = S.P; if (!P || !S.img) return;
+  const t0 = performance.now();
+  const w = S.img.width, h = S.img.height, src = pixels(S.img).data, A = S.alpha;
+  const parts = topo(P.rig.parts); S.order = parts;
+  const idx = Object.fromEntries(parts.map((p, i) => [p.id, i]));
+  const root = parts.find(p => !p.parent) || parts[0];
+  const label = new Int16Array(w * h).fill(-1);
+  for (let i = 0; i < w * h; i++) if (A[i] > 8) label[i] = idx[root.id];
+  for (const p of parts) {
+    if (p === root) continue;
+    const m = polyMask(p.polygon, w, h), pi = idx[p.id];
+    for (let i = 0; i < w * h; i++) if (m[i] && A[i] > 8) label[i] = pi;
+  }
+  const kids = parts.map(() => []);
+  parts.forEach((p, i) => { if (p.parent && idx[p.parent] != null) kids[idx[p.parent]].push(i); });
+  const subtree = i => { const s = [i]; for (let k = 0; k < s.length; k++) s.push(...kids[s[k]]); return new Set(s); };
+  const caps = parts.map(p => ({ x: p.pivot[0], y: p.pivot[1], r: capRadius(p, Math.max(w, h)) }));
+  S.tex = {};
+  parts.forEach((p, i) => {
+    const own = new Uint8Array(w * h), hole = new Uint8Array(w * h);
+    for (let j = 0; j < w * h; j++) if (label[j] === i) own[j] = 1;
+    let holes = false;
+    for (const c of kids[i]) {
+      const st = subtree(c), cap = caps[c], r2 = cap.r * cap.r, front = (parts[c].z ?? 0) >= (p.z ?? 0);
+      for (let j = 0; j < w * h; j++) {
+        if (!st.has(label[j])) continue;
+        const x = j % w, y = (j / w) | 0, inCap = (x - cap.x) ** 2 + (y - cap.y) ** 2 <= r2;
+        if (inCap) own[j] = 1; else if (front) { hole[j] = 1; holes = true; }
+      }
+    }
+    const out = new Uint8ClampedArray(w * h * 4);
+    if (holes) {
+      let bx0 = w, by0 = h, bx1 = 0, by1 = 0;
+      for (let j = 0; j < w * h; j++) if (hole[j]) { const x = j % w, y = (j / w) | 0; if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y; }
+      const m = 48; bx0 = Math.max(0, bx0 - m); by0 = Math.max(0, by0 - m); bx1 = Math.min(w - 1, bx1 + m); by1 = Math.min(h - 1, by1 + m);
+      const rw = bx1 - bx0 + 1, rh = by1 - by0 + 1, buf = new Float32Array(rw * rh * 4), known = new Uint8Array(rw * rh);
+      for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
+        const j = (y + by0) * w + x + bx0, k = y * rw + x;
+        if (hole[j]) continue; known[k] = 1;
+        if (own[j]) { const a = A[j] / 255; buf[k * 4] = src[j * 4] * a; buf[k * 4 + 1] = src[j * 4 + 1] * a; buf[k * 4 + 2] = src[j * 4 + 2] * a; buf[k * 4 + 3] = a; }
+      }
+      const f = pushPull(buf, rw, rh, known);
+      for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
+        const j = (y + by0) * w + x + bx0, k = y * rw + x; if (!hole[j]) continue;
+        const a = f[k * 4 + 3]; const aa = clamp((a - 0.7) / 0.12, 0, 1); if (aa <= 0) continue;
+        out[j * 4] = f[k * 4] / a; out[j * 4 + 1] = f[k * 4 + 1] / a; out[j * 4 + 2] = f[k * 4 + 2] / a; out[j * 4 + 3] = aa * 255;
+      }
+    }
+    for (let j = 0; j < w * h; j++) if (own[j]) { out[j * 4] = src[j * 4]; out[j * 4 + 1] = src[j * 4 + 1]; out[j * 4 + 2] = src[j * 4 + 2]; out[j * 4 + 3] = A[j]; }
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let j = 0; j < w * h; j++) if (out[j * 4 + 3] > 0) { const x = j % w, y = (j / w) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) { S.tex[p.id] = null; return; }
+    const cw = x1 - x0 + 1, chh = y1 - y0 + 1, c = document.createElement('canvas'); c.width = cw; c.height = chh;
+    const id = new ImageData(cw, chh);
+    for (let y = 0; y < chh; y++) id.data.set(out.subarray(((y + y0) * w + x0) * 4, ((y + y0) * w + x0 + cw) * 4), y * cw * 4);
+    c.getContext('2d').putImageData(id, 0, 0);
+    const al = new Uint8Array(cw * chh); for (let k = 0; k < cw * chh; k++) al[k] = id.data[k * 4 + 3];
+    S.tex[p.id] = { c, ox: x0, oy: y0, al };
+  });
+  $('#rigStatus').textContent = `${parts.length} pieces cut in ${Math.round(performance.now() - t0)} ms.`;
+  $('#rigStatus').className = 'status';
+}
+
+/* ---------- rig helpers ---------- */
+const partById = id => S.P?.rig.parts.find(p => p.id === id);
+const rootPart = () => S.P?.rig.parts.find(p => !p.parent) || S.P?.rig.parts[0];
+function templateRig(w, h, A) {
+  let x0 = w, y0 = h, x1 = 0, y1 = 0;
+  for (let i = 0; i < w * h; i++) if (A[i] > 8) { const x = i % w, y = (i / w) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 <= x0) { x0 = 0; y0 = 0; x1 = w - 1; y1 = h - 1; }
+  const W = x1 - x0, H = y1 - y0, X = f => x0 + W * f, Y = f => y0 + H * f;
+  const rect = (a, b, c, d) => [X(a), Y(b), X(c), Y(b), X(c), Y(d), X(a), Y(d)];
+  return [
+    { id: 'body', name: 'Body', parent: null, z: 0, polygon: rect(0, 0, 1, 1), pivot: [X(.5), Y(.52)], min: -15, max: 15, notes: 'torso and everything not cut out' },
+    { id: 'head', name: 'Head', parent: 'body', z: 2, polygon: rect(.3, 0, .7, .2), pivot: [X(.5), Y(.19)], min: -30, max: 30, notes: 'nods and tilts at the neck' },
+    { id: 'arm_l', name: 'Arm (screen left)', parent: 'body', z: 1, polygon: rect(.04, .22, .26, .55), pivot: [X(.22), Y(.25)], min: -160, max: 160, notes: 'swings at the shoulder' },
+    { id: 'arm_r', name: 'Arm (screen right)', parent: 'body', z: 1, polygon: rect(.74, .22, .96, .55), pivot: [X(.78), Y(.25)], min: -160, max: 160, notes: 'swings at the shoulder' },
+    { id: 'leg_l', name: 'Leg (screen left)', parent: 'body', z: -1, polygon: rect(.28, .58, .5, 1), pivot: [X(.4), Y(.6)], min: -60, max: 60, notes: 'swings at the hip' },
+    { id: 'leg_r', name: 'Leg (screen right)', parent: 'body', z: -1, polygon: rect(.5, .58, .72, 1), pivot: [X(.6), Y(.6)], min: -60, max: 60, notes: 'swings at the hip' },
+  ].map(p => ({ ...p, polygon: p.polygon.map(Math.round), pivot: p.pivot.map(Math.round) }));
+}
+
+/* ---------- demo puppet ---------- */
+function demoCanvas() {
+  const c = document.createElement('canvas'); c.width = 600; c.height = 820; const g = c.getContext('2d');
+  g.lineWidth = 6; g.strokeStyle = '#1b1a20'; g.lineJoin = 'round';
+  const rr = (x, y, w, h, r, fill) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = fill; g.fill(); g.stroke(); };
+  const circ = (x, y, r, fill, stroke = true) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = fill; g.fill(); if (stroke) g.stroke(); };
+  const limb = '#4a5060', body = '#2a9d8f', head = '#eef0f4', red = '#e0402a';
+  for (const x of [228, 316]) { rr(x, 530, 56, 125, 24, limb); rr(x, 630, 56, 110, 24, limb); rr(x - 20, 728, 96, 42, 18, red); }
+  rr(200, 300, 200, 250, 40, body);
+  rr(236, 350, 128, 90, 16, '#1f7a6f'); circ(270, 395, 12, red); circ(300, 395, 12, '#ffd166'); circ(330, 395, 12, head);
+  g.fillStyle = '#ffffff55'; g.fillRect(250, 470, 100, 8); g.fillRect(250, 490, 100, 8);
+  for (const x of [150, 404]) { rr(x, 315, 46, 132, 23, limb); rr(x, 425, 46, 120, 23, limb); circ(x + 23, 560, 28, red); }
+  circ(173, 335, 9, '#c9a227'); circ(427, 335, 9, '#c9a227');
+  rr(278, 265, 44, 45, 8, limb);
+  g.beginPath(); g.moveTo(300, 125); g.lineTo(300, 78); g.stroke(); circ(300, 70, 12, red);
+  rr(215, 120, 170, 160, 40, head);
+  circ(262, 195, 20, '#ffffff'); circ(338, 195, 20, '#ffffff'); circ(266, 197, 9, '#1b1a20', false); circ(342, 197, 9, '#1b1a20', false);
+  g.beginPath(); g.arc(300, 232, 22, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke();
+  circ(236, 232, 9, '#ff9e9e', false); circ(364, 232, 9, '#ff9e9e', false);
+  return c;
+}
+function demoProfile() {
+  const R = (x0, y0, x1, y1) => [x0, y0, x1, y0, x1, y1, x0, y1];
+  return {
+    id: 'demo', demo: true, name: 'Tin Robot (demo)', createdAt: Date.now(), image: { ref: null, w: 600, h: 820 },
+    bgRemoval: { on: false, tol: 30 },
+    character: { name: 'Tin Robot', description: 'A friendly teal tin robot with a round antenna, big eyes and red mitten hands.', facing: 'front', style: 'flat vector toy, thick dark outlines' },
+    rig: { parts: [
+      { id: 'body', name: 'Body', parent: null, z: 0, polygon: R(140, 60, 460, 780), pivot: [300, 540], min: -20, max: 20, notes: 'torso with chest panel' },
+      { id: 'head', name: 'Head', parent: 'body', z: 3, polygon: R(205, 52, 395, 302), pivot: [300, 296], min: -30, max: 30, notes: 'head with antenna, pivots at the neck' },
+      { id: 'arm_l_up', name: 'Upper arm (screen left)', parent: 'body', z: 1, polygon: R(144, 308, 195, 440), pivot: [173, 335], min: -170, max: 170, notes: 'shoulder' },
+      { id: 'arm_l_lo', name: 'Forearm + hand (screen left)', parent: 'arm_l_up', z: 2, polygon: R(138, 440, 208, 594), pivot: [173, 442], min: -140, max: 140, notes: 'elbow' },
+      { id: 'arm_r_up', name: 'Upper arm (screen right)', parent: 'body', z: 1, polygon: R(405, 308, 456, 440), pivot: [427, 335], min: -170, max: 170, notes: 'shoulder' },
+      { id: 'arm_r_lo', name: 'Forearm + hand (screen right)', parent: 'arm_r_up', z: 2, polygon: R(392, 440, 462, 594), pivot: [427, 442], min: -140, max: 140, notes: 'elbow' },
+      { id: 'leg_l_up', name: 'Thigh (screen left)', parent: 'body', z: -1, polygon: R(222, 551, 290, 645), pivot: [256, 556], min: -70, max: 70, notes: 'hip' },
+      { id: 'leg_l_lo', name: 'Shin + foot (screen left)', parent: 'leg_l_up', z: -1, polygon: R(200, 645, 312, 778), pivot: [256, 648], min: -100, max: 100, notes: 'knee' },
+      { id: 'leg_r_up', name: 'Thigh (screen right)', parent: 'body', z: -1, polygon: R(310, 551, 378, 645), pivot: [344, 556], min: -70, max: 70, notes: 'hip' },
+      { id: 'leg_r_lo', name: 'Shin + foot (screen right)', parent: 'leg_r_up', z: -1, polygon: R(288, 645, 400, 778), pivot: [344, 648], min: -100, max: 100, notes: 'knee' },
+    ] },
+    pose: {}, placement: { x: 0.5, y: 0.55, h: 0.82, rot: 0, flip: false }, aspect: '16:9', backgroundId: null,
+    environment: { title: "Tinkerer's workshop", description: 'A warm, cluttered tinkerer\'s workshop at dusk. Pegboards of wrenches and coiled copper wire line the walls, a big round window glows orange behind a workbench, and spare robot parts sit in labelled crates. Soft lamp light pools on a scuffed wooden floor.', prompt: 'Flat vector illustration of a cozy tinkerer\'s workshop at dusk, pegboard walls with tools, coiled copper wire, round window glowing orange, workbench with spare gears, labelled wooden crates, warm lamp light on a scuffed wooden floor, open empty floor space in the centre foreground, thick clean outlines, toy-like shapes, no people, no robots, no text' },
+    animations: [{ id: 'wave', title: 'Wave hello', duration: 3, loop: true, keyframes: [
+      { t: 0, pose: { arm_r_up: 0, arm_r_lo: 0, head: 0, leg_l_up: 0, leg_r_up: 0 }, root: { y: 0.55 } },
+      { t: 0.6, ease: 'out', pose: { arm_r_up: -150, arm_r_lo: -20, head: 8 }, root: { y: 0.53 } },
+      { t: 0.95, pose: { arm_r_lo: 25 } }, { t: 1.3, pose: { arm_r_lo: -25 } }, { t: 1.65, pose: { arm_r_lo: 25 } }, { t: 2.0, pose: { arm_r_lo: -20, head: -6 }, root: { y: 0.55 } },
+      { t: 3, ease: 'inOut', pose: { arm_r_up: 0, arm_r_lo: 0, head: 0 } } ] }],
+    chat: [],
+  };
+}
+
+/* ---------- transforms & drawing ---------- */
+const cv = $('#stage'), ctx = cv.getContext('2d');
+let CW = 0, CH = 0, DPR = 1;
+function fitStage() {
+  const wrap = $('#stageWrap'), a = ASPECTS[S.P?.aspect || '16:9'];
+  const aw = wrap.clientWidth - 28, ah = wrap.clientHeight - 28;
+  let w = aw, h = aw * a.h / a.w; if (h > ah) { h = ah; w = ah * a.w / a.h; }
+  CW = Math.max(100, Math.floor(w)); CH = Math.max(100, Math.floor(h)); DPR = Math.min(2, devicePixelRatio || 1);
+  cv.width = CW * DPR; cv.height = CH * DPR; cv.style.width = CW + 'px'; cv.style.height = CH + 'px';
+}
+const stageRO = new ResizeObserver(() => { fitStage(); draw(); });
+stageRO.observe($('#stageWrap'));
+
+function rootState() { const pl = S.P.placement; return Object.assign({ x: pl.x, y: pl.y, rot: pl.rot, scale: 1, flip: pl.flip }, S.root || {}); }
+function baseMatrix() {
+  const r = rootState(), img = S.P.image, k = (CH * S.P.placement.h * (r.scale || 1)) / img.h;
+  return new DOMMatrix().translate(r.x * CW, r.y * CH).rotate(r.rot || 0).scale(k * (r.flip ? -1 : 1), k).translate(-img.w / 2, -img.h / 2);
+}
+function computeMats(rest) {
+  const M0 = baseMatrix(); S.mats = {};
+  for (const p of S.order) {
+    const a = rest ? 0 : (S.pose[p.id] || 0);
+    const parent = p.parent && S.mats[p.parent] ? S.mats[p.parent] : M0;
+    S.mats[p.id] = parent.translate(p.pivot[0], p.pivot[1]).rotate(a).translate(-p.pivot[0], -p.pivot[1]);
+  }
+  return M0;
+}
+const drawOrder = () => S.order.map((p, i) => [p, i]).sort((a, b) => ((a[0].z ?? 0) - (b[0].z ?? 0)) || (a[1] - b[1])).map(a => a[0]);
+function drawBackground() {
+  if (S.bgImg) {
+    const iw = S.bgImg.width, ih = S.bgImg.height, k = Math.max(CW / iw, CH / ih);
+    ctx.drawImage(S.bgImg, (CW - iw * k) / 2, (CH - ih * k) / 2, iw * k, ih * k); return;
+  }
+  const g = ctx.createLinearGradient(0, 0, 0, CH); g.addColorStop(0, '#3b3647'); g.addColorStop(0.72, '#5a4f63'); g.addColorStop(0.72, '#7a5a45'); g.addColorStop(1, '#4e3a2d');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, CW, CH);
+  ctx.fillStyle = '#ffffff10'; for (let i = 0; i < 9; i++) ctx.fillRect(0, CH * 0.72 + i * CH * 0.035, CW, 1);
+  const cg = ctx.createRadialGradient(CW / 2, CH * 0.35, 10, CW / 2, CH * 0.35, CW * 0.6); cg.addColorStop(0, '#ffffff22'); cg.addColorStop(1, '#ffffff00');
+  ctx.fillStyle = cg; ctx.fillRect(0, 0, CW, CH);
+}
+function draw() {
+  if (!CW) return;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, CW, CH);
+  drawBackground();
+  if (!S.P || !S.img || !S.order.length) return;
+  const M0 = computeMats(S.edit);
+  const dm = new DOMMatrix([DPR, 0, 0, DPR, 0, 0]);
+  for (const p of drawOrder()) {
+    const t = S.tex[p.id]; if (!t) continue;
+    ctx.setTransform(dm.multiply(S.mats[p.id])); ctx.drawImage(t.c, t.ox, t.oy);
+  }
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (S.edit) drawEditOverlay(); else if (S.joints) drawJoints(M0);
+  $('#hud').textContent = S.edit ? 'Editing shapes' : S.anim ? `${S.anim.title}` : 'Drag pieces to pose';
+}
+function pivotWorld(p, M0) { const m = p.parent && S.mats[p.parent] ? S.mats[p.parent] : M0; return m.transformPoint(new DOMPoint(p.pivot[0], p.pivot[1])); }
+function drawJoints(M0) {
+  for (const p of S.order) {
+    const q = pivotWorld(p, M0), sel = p.id === S.sel;
+    ctx.beginPath(); ctx.arc(q.x, q.y, sel ? 7 : 5, 0, 7); ctx.fillStyle = sel ? '#e0402a' : '#d9b44a'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#1b1a20'; ctx.stroke();
+  }
+  if (S.sel && partById(S.sel)) { outline(partById(S.sel), '#e0402a', [6, 4]); }
+}
+function outline(p, color, dash = []) {
+  const m = S.mats[p.id]; ctx.beginPath();
+  for (let i = 0; i < p.polygon.length; i += 2) { const q = m.transformPoint(new DOMPoint(p.polygon[i], p.polygon[i + 1])); ctx[i ? 'lineTo' : 'moveTo'](q.x, q.y); }
+  ctx.closePath(); ctx.setLineDash(dash); ctx.lineWidth = 2; ctx.strokeStyle = color; ctx.stroke(); ctx.setLineDash([]);
+}
+function drawEditOverlay() {
+  for (const p of S.order) if (p.id !== S.sel) outline(p, '#ffffff88', [4, 4]);
+  const p = partById(S.sel); if (!p) return;
+  outline(p, '#e0402a');
+  const m = S.mats[p.id];
+  for (let i = 0; i < p.polygon.length; i += 2) { const q = m.transformPoint(new DOMPoint(p.polygon[i], p.polygon[i + 1])); ctx.beginPath(); ctx.arc(q.x, q.y, 5, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = '#e0402a'; ctx.lineWidth = 2; ctx.stroke(); }
+  const q = m.transformPoint(new DOMPoint(p.pivot[0], p.pivot[1]));
+  ctx.beginPath(); ctx.arc(q.x, q.y, 9, 0, 7); ctx.lineWidth = 3; ctx.strokeStyle = '#7d9bff'; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(q.x - 13, q.y); ctx.lineTo(q.x + 13, q.y); ctx.moveTo(q.x, q.y - 13); ctx.lineTo(q.x, q.y + 13); ctx.lineWidth = 1.5; ctx.stroke();
+}
+
+/* ---------- stage interaction ---------- */
+function evPt(e) { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+function hitPart(pt) {
+  for (const p of drawOrder().reverse()) {
+    const t = S.tex[p.id]; if (!t) continue;
+    const l = S.mats[p.id].inverse().transformPoint(new DOMPoint(pt.x, pt.y));
+    const x = Math.floor(l.x - t.ox), y = Math.floor(l.y - t.oy);
+    if (x >= 0 && y >= 0 && x < t.c.width && y < t.c.height && t.al[y * t.c.width + x] > 40) return p;
+  }
+  return null;
+}
+function inPoly(poly, x, y) { let c = false; for (let i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) { const xi = poly[i], yi = poly[i + 1], xj = poly[j], yj = poly[j + 1]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; }
+const polyArea = p => { let a = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += (p[j] + p[i]) * (p[j + 1] - p[i + 1]); return Math.abs(a / 2); };
+let drag = null;
+cv.addEventListener('pointerdown', e => {
+  if (!S.P || !S.img) return;
+  const pt = evPt(e); cv.setPointerCapture(e.pointerId);
+  if (S.edit) {
+    computeMats(true); const M = baseMatrix(), inv = M.inverse(), l = inv.transformPoint(new DOMPoint(pt.x, pt.y));
+    const p = partById(S.sel), tol = 12 / Math.hypot(M.a, M.b);
+    if (p) {
+      if (Math.hypot(l.x - p.pivot[0], l.y - p.pivot[1]) < Math.abs(tol) * 1.4) { drag = { kind: 'pivot', p }; return; }
+      for (let i = 0; i < p.polygon.length; i += 2) if (Math.hypot(l.x - p.polygon[i], l.y - p.polygon[i + 1]) < Math.abs(tol)) {
+        if (e.button === 2) { if (p.polygon.length > 6) { p.polygon.splice(i, 2); rebuildSoon(); } draw(); return; }
+        drag = { kind: 'vert', p, i }; return;
+      }
+    }
+    const hits = S.order.filter(q => q.parent && inPoly(q.polygon, l.x, l.y)).sort((a, b) => polyArea(a.polygon) - polyArea(b.polygon));
+    select(hits[0]?.id || rootPart().id); return;
+  }
+  stopAnim();
+  computeMats(false);
+  const p = hitPart(pt);
+  if (p && p.parent) {
+    const q = pivotWorld(p, baseMatrix()), m = S.mats[p.id], flipSign = (m.a * m.d - m.b * m.c) < 0 ? -1 : 1;
+    drag = { kind: 'rot', p, q, a0: Math.atan2(pt.y - q.y, pt.x - q.x), v0: S.pose[p.id] || 0, s: flipSign }; select(p.id);
+  } else if (p) {
+    const pl = S.P.placement;
+    if (e.shiftKey || e.altKey) { const c = { x: pl.x * CW, y: pl.y * CH }; drag = { kind: 'rotRoot', c, a0: Math.atan2(pt.y - c.y, pt.x - c.x), v0: pl.rot }; }
+    else drag = { kind: 'move', x0: pt.x, y0: pt.y, px: pl.x, py: pl.y };
+    select(p.id);
+  }
+});
+cv.addEventListener('pointermove', e => {
+  if (!drag) return; const pt = evPt(e);
+  if (drag.kind === 'rot') {
+    const a = Math.atan2(pt.y - drag.q.y, pt.x - drag.q.x); let d = (a - drag.a0) / D2R; d = ((d + 540) % 360) - 180;
+    const p = drag.p; S.pose[p.id] = clamp(drag.v0 + d * drag.s, p.min ?? -180, p.max ?? 180); syncPartRow(p.id);
+  } else if (drag.kind === 'move') {
+    S.P.placement.x = +(drag.px + (pt.x - drag.x0) / CW).toFixed(4); S.P.placement.y = +(drag.py + (pt.y - drag.y0) / CH).toFixed(4); S.root = null; fillProfileForm();
+  } else if (drag.kind === 'rotRoot') {
+    const a = Math.atan2(pt.y - drag.c.y, pt.x - drag.c.x); S.P.placement.rot = Math.round(drag.v0 + (a - drag.a0) / D2R); S.root = null; fillProfileForm();
+  } else {
+    const l = baseMatrix().inverse().transformPoint(new DOMPoint(pt.x, pt.y)), w = S.P.image.w, h = S.P.image.h;
+    const x = Math.round(clamp(l.x, 0, w)), y = Math.round(clamp(l.y, 0, h));
+    if (drag.kind === 'pivot') drag.p.pivot = [x, y]; else { drag.p.polygon[drag.i] = x; drag.p.polygon[drag.i + 1] = y; }
+  }
+  draw();
+});
+const endDrag = () => { if (!drag) return; const k = drag.kind; drag = null; if (k === 'pivot' || k === 'vert') rebuildSoon(); else { S.P.pose = { ...S.pose }; saveSoon(); updateSpec(); } };
+cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
+cv.addEventListener('contextmenu', e => { if (S.edit) e.preventDefault(); });
+cv.addEventListener('dblclick', e => {
+  if (!S.edit) return; const p = partById(S.sel); if (!p) return;
+  const l = baseMatrix().inverse().transformPoint(new DOMPoint(...Object.values(evPt(e))));
+  let best = -1, bd = 1e9; const n = p.polygon.length / 2;
+  for (let k = 0; k < n; k++) { const ax = p.polygon[k * 2], ay = p.polygon[k * 2 + 1], bx = p.polygon[((k + 1) % n) * 2], by = p.polygon[((k + 1) % n) * 2 + 1];
+    const dx = bx - ax, dy = by - ay, t = clamp(((l.x - ax) * dx + (l.y - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1), d = Math.hypot(ax + dx * t - l.x, ay + dy * t - l.y); if (d < bd) { bd = d; best = k; } }
+  p.polygon.splice(best * 2 + 2, 0, Math.round(l.x), Math.round(l.y)); rebuildSoon(); draw();
+});
+cv.addEventListener('wheel', e => { if (!S.P || S.edit) return; e.preventDefault(); S.P.placement.h = +clamp(S.P.placement.h * (e.deltaY < 0 ? 1.05 : 0.95), 0.1, 3).toFixed(3); S.root = null; fillProfileForm(); draw(); saveSoon(); }, { passive: false });
+
+let rebuildT; function rebuildSoon() { clearTimeout(rebuildT); rebuildT = setTimeout(() => { buildRig(); draw(); renderParts(); saveSoon(); }, 120); }
+
+/* ---------- animation ---------- */
+const EASE = { linear: u => u, in: u => u * u, out: u => 1 - (1 - u) ** 2, inOut: u => u < .5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2, step: u => u < 1 ? 0 : 1 };
+function channelValue(kfs, get, t) {
+  let prev = null, next = null;
+  for (const k of kfs) { const v = get(k); if (v == null || isNaN(v)) continue; if (k.t <= t) prev = { t: k.t, v }; else { next = { t: k.t, v, e: k.ease }; break; } }
+  if (!prev && !next) return null; if (!prev) return next.v; if (!next) return prev.v;
+  const u = (t - prev.t) / (next.t - prev.t || 1); return prev.v + (next.v - prev.v) * (EASE[next.e] || EASE.inOut)(u);
+}
+function applyAnim(anim, t) {
+  const kfs = [...anim.keyframes].sort((a, b) => a.t - b.t);
+  for (const p of S.P.rig.parts) { const v = channelValue(kfs, k => k.pose?.[p.id], t); S.pose[p.id] = v == null ? (S.P.pose[p.id] || 0) : clamp(v, p.min ?? -180, p.max ?? 180); }
+  const r = {};
+  for (const f of ['x', 'y', 'rot', 'scale']) { const v = channelValue(kfs, k => k.root?.[f], t); if (v != null) r[f] = v; }
+  const fl = kfs.filter(k => k.t <= t && k.root?.flip != null).at(-1); if (fl) r.flip = !!fl.root.flip;
+  S.root = r;
+}
+function setAnim(a) {
+  S.anim = a || null; S.t = 0; $('#animSel').value = a?.id || '';
+  if (a) { $('#loopChk').checked = a.loop !== false; applyAnim(a, 0); } else { S.root = null; S.pose = { ...(S.P?.pose || {}) }; }
+  updateTransport(); draw(); syncAllRows();
+}
+function play() { if (!S.anim) { const a = S.P?.animations?.[0]; if (!a) return; setAnim(a); } if (S.t >= S.anim.duration) S.t = 0; S.playing = true; S.lastTs = performance.now(); $('#playBtn').textContent = 'Pause'; requestAnimationFrame(tick); }
+function stopAnim() { if (!S.playing) return; S.playing = false; $('#playBtn').textContent = 'Play'; }
+function tick(ts) {
+  if (!S.playing || !S.anim) return;
+  S.t += (ts - S.lastTs) / 1000; S.lastTs = ts;
+  const d = S.anim.duration;
+  if (S.t >= d) { if ($('#loopChk').checked) S.t %= d; else { S.t = d; stopAnim(); } }
+  applyAnim(S.anim, S.t); draw(); updateTransport(); syncAllRows();
+  if (S.playing) requestAnimationFrame(tick);
+}
+function updateTransport() { const d = S.anim?.duration || 1; $('#scrub').value = Math.round(S.t / d * 1000); $('#tLabel').textContent = `${S.t.toFixed(1)} / ${d.toFixed(1)}s`; }
+function normalizeAnim(a) {
+  if (!a || !Array.isArray(a.keyframes) || !a.keyframes.length) return null;
+  const ids = new Set(S.P.rig.parts.map(p => p.id));
+  const kf = a.keyframes.map(k => ({ t: Math.max(0, +k.t || 0), ease: k.ease, pose: Object.fromEntries(Object.entries(k.pose || {}).filter(([id, v]) => ids.has(id) && isFinite(+v)).map(([id, v]) => [id, +v])), ...(k.root ? { root: k.root } : {}) }));
+  const dur = Math.max(+a.duration || 0, ...kf.map(k => k.t), 0.5);
+  return { id: uid(), title: String(a.title || 'Untitled motion').slice(0, 80), duration: dur, loop: a.loop !== false, keyframes: kf };
+}
+
+/* ---------- rig spec (for the model) ---------- */
+function dirWord(dx, dy) { const a = (Math.atan2(dy, dx) / D2R + 360) % 360; return ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right'][Math.round(a / 45) % 8]; }
+function rigSpec() {
+  const P = S.P; if (!P) return '';
+  const pl = P.placement, parts = topo(P.rig.parts), kids = {};
+  parts.forEach(p => { if (p.parent) (kids[p.parent] ||= []).push(p); });
+  const lines = [
+    `RIG SPEC v1: "${P.name}"`,
+    `character: ${P.character?.description || '(no description)'} | facing: ${P.character?.facing || 'unknown'}`,
+    `image: ${P.image.w}x${P.image.h} px. Points are image pixels, origin top-left, +x right, +y down.`,
+    `angles: degrees relative to the rest pose as drawn (0 = as drawn). Positive = clockwise on screen. A child piece inherits its parent's rotation.`,
+    `stage: aspect ${P.aspect} (${ASPECTS[P.aspect].label}). Root position x,y are fractions of stage width/height (0..1, y down) for the image centre; now x=${pl.x} y=${pl.y}, height=${pl.h} of stage, rot=${pl.rot}, mirrored=${!!pl.flip}${pl.flip ? ' (mirroring makes clockwise angles appear counter-clockwise)' : ''}.`,
+    `background: ${S.backgrounds.find(b => b.id === P.backgroundId)?.name || 'default stage'}`,
+    '', 'PIECES (indent = child of the line above; z: higher draws in front)',
+  ];
+  const walk = (p, d) => {
+    const tip = tipOf(p), len = Math.round(Math.hypot(tip[0] - p.pivot[0], tip[1] - p.pivot[1]));
+    lines.push(`${'  '.repeat(d)}- ${p.id}${p.parent ? '' : ' [root]'} "${p.name}" z=${p.z ?? 0} pivot=(${p.pivot.map(Math.round)}) range=${p.min ?? -180}..${p.max ?? 180} extends ${dirWord(tip[0] - p.pivot[0], tip[1] - p.pivot[1])} ${len}px from pivot${p.notes ? ' | ' + p.notes : ''}`);
+    (kids[p.id] || []).forEach(k => walk(k, d + 1));
+  };
+  parts.filter(p => !p.parent).forEach(p => walk(p, 0));
+  lines.push('', 'CURRENT POSE: ' + (parts.map(p => `${p.id}=${Math.round(S.pose[p.id] || 0)}`).join(', ')));
+  if (P.animations?.length) lines.push('SAVED ANIMATIONS: ' + P.animations.map(a => `"${a.title}" (${a.duration}s)`).join(', '));
+  return lines.join('\n');
+}
+function updateSpec() { $('#spec').textContent = rigSpec(); }
+
+/* ---------- UI: parts list ---------- */
+function select(id) { S.sel = id; $$('.part').forEach(d => d.classList.toggle('sel', d.dataset.id === id)); draw(); }
+function renderParts() {
+  const box = $('#parts'); if (!S.P) { box.innerHTML = ''; return; }
+  const parts = topo(S.P.rig.parts);
+  box.innerHTML = parts.map(p => `
+    <div class="part${p.id === S.sel ? ' sel' : ''}" data-id="${esc(p.id)}">
+      <div class="head"><b data-act="sel" title="${esc(p.notes || '')}">${p.parent ? '' : '★ '}${esc(p.name)}</b><span class="deg" data-deg>${Math.round(S.pose[p.id] || 0)}°</span></div>
+      <input type="range" data-act="ang" min="${p.min ?? -180}" max="${p.max ?? 180}" value="${Math.round(S.pose[p.id] || 0)}" aria-label="${esc(p.name)} rotation">
+      <details><summary>Settings</summary>
+        <label>Name</label><input type="text" data-f="name" value="${esc(p.name)}">
+        <div class="grid3">
+          <div><label>Min°</label><input type="number" data-f="min" value="${p.min ?? -180}"></div>
+          <div><label>Max°</label><input type="number" data-f="max" value="${p.max ?? 180}"></div>
+          <div><label>Layer z</label><input type="number" data-f="z" value="${p.z ?? 0}"></div>
+        </div>
+        <label>Parent</label><select data-f="parent">${p.parent ? '' : '<option value="">(root)</option>'}${parts.filter(q => q.id !== p.id).map(q => `<option value="${esc(q.id)}"${q.id === p.parent ? ' selected' : ''}>${esc(q.name)}</option>`).join('')}</select>
+        <label>Notes for the model</label><input type="text" data-f="notes" value="${esc(p.notes || '')}">
+        ${p.parent ? '<div class="row" style="margin-top:6px"><button data-act="del">Remove piece</button></div>' : ''}
+      </details>
+    </div>`).join('');
+  updateSpec();
+}
+function syncPartRow(id) { const d = $(`.part[data-id="${CSS.escape(id)}"]`); if (!d) return; const v = Math.round(S.pose[id] || 0); d.querySelector('[data-deg]').textContent = v + '°'; d.querySelector('[data-act=ang]').value = v; }
+function syncAllRows() { S.P?.rig.parts.forEach(p => syncPartRow(p.id)); }
+$('#parts').addEventListener('input', e => {
+  const d = e.target.closest('.part'); if (!d) return; const p = partById(d.dataset.id);
+  if (e.target.dataset.act === 'ang') { stopAnim(); S.anim && (S.root = null); S.pose[p.id] = +e.target.value; S.P.pose = { ...S.pose }; syncPartRow(p.id); draw(); saveSoon(); }
+});
+$('#parts').addEventListener('change', e => {
+  const d = e.target.closest('.part'); if (!d) return; const p = partById(d.dataset.id), f = e.target.dataset.f; if (!f) return;
+  let v = e.target.value; if (['min', 'max', 'z'].includes(f)) v = +v;
+  if (f === 'parent' && !v) return;
+  p[f] = v; if (f === 'z' || f === 'parent') rebuildSoon(); else { renderParts(); saveSoon(); }
+});
+$('#parts').addEventListener('click', e => {
+  const d = e.target.closest('.part'); if (!d) return; const act = e.target.dataset.act;
+  if (act === 'sel') select(d.dataset.id);
+  if (act === 'del') {
+    if (e.target.dataset.armed) { const id = d.dataset.id, p = partById(id); S.P.rig.parts.forEach(q => { if (q.parent === id) q.parent = p.parent; }); S.P.rig.parts = S.P.rig.parts.filter(q => q.id !== id); delete S.pose[id]; rebuildSoon(); }
+    else { e.target.dataset.armed = 1; e.target.textContent = 'Click again to remove'; }
+  }
+});
+
+/* ---------- profiles ---------- */
+let saveT;
+function saveSoon() { if (!S.P) return; clearTimeout(saveT); saveT = setTimeout(saveNow, 900); updateSpec(); }
+async function saveNow() {
+  const P = S.P; if (!P || !S.store) return; if (P.demo && !P.touched) { P.touched = true; }
+  P.updatedAt = Date.now(); P.pose = { ...(S.P.pose || {}) };
+  if (P.demo && !P.image.ref) { try { P.image.ref = await S.store.putBlob(await new Promise(r => S.img.toBlob(r, 'image/png'))); } catch {} }
+  try { await S.store.saveProfile(JSON.parse(JSON.stringify(P))); $('#profStatus').textContent = 'Saved ' + new Date().toLocaleTimeString(); $('#profStatus').className = 'status'; }
+  catch (e) { $('#profStatus').textContent = 'Could not save: ' + (e.message || e.code || e); $('#profStatus').className = 'status err'; }
+  if (!S.profiles.find(p => p.id === P.id)) { S.profiles.push(P); renderProfileSel(); }
+}
+function renderProfileSel() {
+  const sel = $('#profileSel'); const list = [...S.profiles];
+  if (S.P && !list.find(p => p.id === S.P.id)) list.unshift(S.P);
+  sel.innerHTML = list.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join(''); if (S.P) sel.value = S.P.id;
+}
+$('#profileSel').addEventListener('change', e => { const p = S.profiles.find(x => x.id === e.target.value); if (p) openProfile(p); });
+async function openProfile(P, imgCanvas) {
+  stopAnim(); S.P = P; S.anim = null; S.root = null; S.sel = null; S.pose = { ...(P.pose || {}) };
+  P.animations ||= []; P.chat ||= []; P.placement ||= { x: .5, y: .55, h: .8, rot: 0, flip: false }; P.aspect ||= '16:9'; P.environment ||= {}; P.bgRemoval ||= { on: true, tol: 30 };
+  if (imgCanvas) S.img = imgCanvas;
+  else if (P.demo && !P.image.ref) S.img = demoCanvas();
+  else { try { S.img = toCanvas(await loadImg(await refURL(P.image.ref)), 1024); } catch (e) { S.img = null; $('#rigStatus').textContent = 'Image for this profile could not be loaded.'; $('#rigStatus').className = 'status err'; } }
+  if (S.img) { P.image.w = S.img.width; P.image.h = S.img.height; S.alpha = computeAlpha(S.img, P.bgRemoval); buildRig(); }
+  $('#bgOn').checked = !!P.bgRemoval.on; $('#bgTol').value = P.bgRemoval.tol; $('#bgTolV').textContent = P.bgRemoval.tol;
+  await setBackground(P.backgroundId, true);
+  renderProfileSel(); fillProfileForm(); renderParts(); renderAnimSel(); renderChat(); renderEnv(); renderBgs(); fitStage(); draw(); updateTransport();
+  lsSet('as.last', P.id);
+}
+function fillProfileForm() {
+  const P = S.P; if (!P) return;
+  $('#pName').value = P.name; $('#pDesc').value = P.character?.description || ''; $('#pAspect').value = P.aspect;
+  $('#pX').value = P.placement.x; $('#pY').value = P.placement.y; $('#pH').value = P.placement.h; $('#pRot').value = P.placement.rot; $('#pFlip').checked = !!P.placement.flip;
+}
+$('#pAspect').innerHTML = Object.entries(ASPECTS).map(([k, a]) => `<option value="${k}">${a.label}</option>`).join('');
+['pName', 'pDesc', 'pAspect', 'pX', 'pY', 'pH', 'pRot', 'pFlip'].forEach(id => $('#' + id).addEventListener('change', () => {
+  const P = S.P; if (!P) return;
+  P.name = $('#pName').value || 'Untitled'; (P.character ||= {}).description = $('#pDesc').value; P.aspect = $('#pAspect').value;
+  Object.assign(P.placement, { x: +$('#pX').value, y: +$('#pY').value, h: +$('#pH').value || .8, rot: +$('#pRot').value || 0, flip: $('#pFlip').checked });
+  S.root = null; renderProfileSel(); fitStage(); draw(); saveSoon();
+}));
+$('#exportBtn').addEventListener('click', () => { if (S.P) saveFile(`${slug(S.P.name)}.profile.json`, new Blob([JSON.stringify({ ...S.P, rigSpec: rigSpec() }, null, 2)], { type: 'application/json' })); });
+$('#copySpecBtn').addEventListener('click', () => copyText(rigSpec(), $('#profStatus')));
+$('#delProfileBtn').addEventListener('click', async e => {
+  const b = e.target; if (!S.P) return;
+  if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Click again to delete'; setTimeout(() => { delete b.dataset.armed; b.textContent = 'Delete profile'; }, 4000); return; }
+  const id = S.P.id; try { await S.store.deleteProfile(id); } catch {}
+  S.profiles = S.profiles.filter(p => p.id !== id); delete b.dataset.armed; b.textContent = 'Delete profile';
+  openProfile(S.profiles[0] || demoProfile());
+});
+const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'character';
+async function saveFile(name, blob) {
+  if (S.cap.downloads) { try { await S.cap.downloads.save({ filename: name, data: blob }); } catch {} return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+async function copyText(t, out) { try { await navigator.clipboard.writeText(t); out.textContent = 'Copied.'; } catch { out.textContent = 'Copy blocked here; select the text and copy it.'; } }
+
+/* ---------- import a new image ---------- */
+$('#newBtn').addEventListener('click', () => $('#fileIn').click());
+$('#fileIn').addEventListener('change', e => { const f = e.target.files[0]; if (f) importImage(f); e.target.value = ''; });
+const sw = $('#stageWrap');
+sw.addEventListener('dragover', e => { e.preventDefault(); $('#drop').hidden = false; });
+sw.addEventListener('dragleave', () => $('#drop').hidden = true);
+sw.addEventListener('drop', e => { e.preventDefault(); $('#drop').hidden = true; const f = [...e.dataTransfer.files].find(f => f.type.startsWith('image/')); if (f) importImage(f); });
+async function importImage(file) {
+  const url = URL.createObjectURL(file);
+  let c; try { c = toCanvas(await loadImg(url), 1024); } catch { return status('#rigStatus', 'That file could not be read as an image.', true); }
+  const P = { id: uid(), autoName: true, name: file.name.replace(/\.[^.]+$/, '') || 'New character', createdAt: Date.now(), image: { ref: null, w: c.width, h: c.height },
+    bgRemoval: { on: true, tol: 30 }, character: {}, rig: { parts: [] }, pose: {}, placement: { x: .5, y: .55, h: .8, rot: 0, flip: false }, aspect: '16:9', backgroundId: null, environment: {}, animations: [], chat: [] };
+  const A = computeAlpha(c, P.bgRemoval); P.rig.parts = templateRig(c.width, c.height, A);
+  setTab('rig');
+  await openProfile(P, c);
+  status('#rigStatus', 'Saving image…');
+  try { P.image.ref = await S.store.putBlob(await new Promise(r => c.toBlob(r, 'image/png'))); } catch (e) { status('#rigStatus', 'Image could not be stored: ' + (e.message || e.code), true); }
+  await saveNow();
+  if (LLM.ready()) analyze(); else status('#rigStatus', 'Template rig applied. Set up a model in Model settings, then press Analyze image for a rig fitted to this character.');
+}
+function status(sel, msg, err) { $(sel).textContent = msg; $(sel).className = 'status' + (err ? ' err' : ''); }
+
+/* ---------- analysis ---------- */
+const ANALYZE_PROMPT = (w, h) => `You are rigging a 2D cut-out puppet from the attached image (${w}x${h} px). Use a 0-1000 grid over the image for every coordinate (x right, y down), whatever the pixel size.
+Decide which pieces can be cut out and moved as rigid pieces on joints: head, upper arms, forearms/hands, thighs, shins/feet, tail, wings, ears, hair, held props. Only include a piece when enough of it is visible; join small segments (e.g. forearm+hand). The main body is the root and keeps everything not cut out.
+For each piece:
+- id: unique snake_case; name: short label; parent: id of the piece it hangs from (null for the single root)
+- polygon: 6-18 [x,y] points tracing the piece's outline closely, without grabbing pixels of the body around it; for the root trace the whole character
+- pivot: [x,y] at the centre of the joint where it attaches to its parent (for the root: the hips)
+- z: draw order (root 0, pieces in front positive, pieces behind the body negative, e.g. the far arm -1)
+- min, max: comfortable rotation limits in degrees from the drawn pose (positive = clockwise on screen)
+- notes: a short phrase on what it is and how it moves
+List parents before children.
+Also say whether the background is plain enough to cut away, and describe the world this character belongs in, as a background painting with no character in it, in the same art style.
+Reply with only JSON:
+{"character":{"name":"","description":"","facing":"left|right|front|back","style":""},"background":{"plain":true},"parts":[{"id":"body","name":"Body","parent":null,"polygon":[[0,0]],"pivot":[0,0],"z":0,"min":-15,"max":15,"notes":""}],"environment":{"title":"","description":"3-5 vivid sentences","prompt":"one detailed image-generation prompt for the empty scene: setting, light, palette, art style, open floor space where a character could stand, no people, no text"}}`;
+async function analyzeImageBlob() { const c = toCanvas(S.img, 1024), b = document.createElement('canvas'); b.width = c.width; b.height = c.height; const g = b.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, b.width, b.height); g.drawImage(c, 0, 0); return new Promise(r => b.toBlob(r, 'image/jpeg', 0.92)); }
+async function analyze() {
+  const P = S.P; if (!P || !S.img || S.busy) return;
+  if (!LLM.ready()) return status('#rigStatus', 'No model is set up. Open Model settings.', true);
+  S.busy = true; $('#analyzeBtn').disabled = true; status('#rigStatus', `Looking at the image with ${LLM.label()}… (can take a minute)`);
+  try {
+    const text = await LLM.ask({ system: 'You are a precise 2D animation rigger. Reply with JSON only.', turns: [{ role: 'user', content: ANALYZE_PROMPT(P.image.w, P.image.h) }], images: [await analyzeImageBlob()] });
+    const j = parseJSON(text); if (!j?.parts?.length) throw new Error('The model did not return a usable rig.');
+    const W = P.image.w / 1000, H = P.image.h / 1000, used = new Set();
+    let parts = j.parts.map(p => {
+      let id = slug(p.id || p.name).replace(/-/g, '_') || 'part'; while (used.has(id)) id += '_2'; used.add(id);
+      const poly = (Array.isArray(p.polygon?.[0]) ? p.polygon.flat() : p.polygon || []).map((v, i) => Math.round(clamp(+v || 0, 0, 1000) * (i % 2 ? H : W)));
+      return { id, srcId: p.id, name: String(p.name || id), parent: p.parent, z: +p.z || 0, polygon: poly, pivot: [Math.round((+p.pivot?.[0] || 500) * W), Math.round((+p.pivot?.[1] || 500) * H)], min: isFinite(+p.min) ? +p.min : -45, max: isFinite(+p.max) ? +p.max : 45, notes: String(p.notes || '') };
+    }).filter(p => p.polygon.length >= 6);
+    const map = Object.fromEntries(parts.map(p => [p.srcId, p.id]));
+    parts.forEach(p => { p.parent = p.parent ? map[p.parent] || null : null; delete p.srcId; });
+    const roots = parts.filter(p => !p.parent); if (!roots.length) parts[0].parent = null; roots.slice(1).forEach(r => r.parent = roots[0].id);
+    P.rig.parts = parts; P.pose = {}; S.pose = {};
+    if (j.character) { P.character = { ...P.character, ...j.character }; if (j.character.name && P.autoName) { P.name = j.character.name; P.autoName = false; } }
+    if (j.environment) P.environment = { title: j.environment.title || '', description: j.environment.description || '', prompt: j.environment.prompt || '' };
+    if (j.background && typeof j.background.plain === 'boolean') { P.bgRemoval.on = j.background.plain; $('#bgOn').checked = P.bgRemoval.on; S.alpha = computeAlpha(S.img, P.bgRemoval); }
+    buildRig(); renderParts(); renderEnv(); fillProfileForm(); renderProfileSel(); draw(); saveSoon();
+    status('#rigStatus', `Rigged ${parts.length} pieces. Drag them on the stage, or Edit shapes to fix any cut. Environment written in Backgrounds.`);
+  } catch (e) { status('#rigStatus', e.message || String(e), true); }
+  finally { S.busy = false; $('#analyzeBtn').disabled = false; }
+}
+$('#analyzeBtn').addEventListener('click', analyze);
+$('#templateBtn').addEventListener('click', () => { if (!S.P || !S.img) return; S.P.rig.parts = templateRig(S.img.width, S.img.height, S.alpha); S.pose = {}; S.P.pose = {}; buildRig(); renderParts(); draw(); saveSoon(); });
+$('#editBtn').addEventListener('click', () => { S.edit = !S.edit; stopAnim(); $('#editBtn').classList.toggle('on', S.edit); $('#editHint').hidden = !S.edit; if (S.edit && !S.sel) S.sel = rootPart()?.id; draw(); });
+$('#jointsBtn').addEventListener('click', () => { S.joints = !S.joints; $('#jointsBtn').classList.toggle('on', S.joints); draw(); });
+$('#resetPoseBtn').addEventListener('click', () => { if (!S.P) return; stopAnim(); S.anim = null; $('#animSel').value = ''; S.root = null; S.pose = {}; S.P.pose = {}; syncAllRows(); draw(); saveSoon(); });
+$('#addPartBtn').addEventListener('click', () => {
+  if (!S.P) return; const par = partById(S.sel) || rootPart(), w = S.P.image.w, h = S.P.image.h, cx = par.pivot[0], cy = par.pivot[1], s = Math.min(w, h) * 0.08;
+  const id = 'piece_' + uid().slice(0, 4);
+  S.P.rig.parts.push({ id, name: 'New piece', parent: par.id, z: (par.z ?? 0) + 1, polygon: [cx - s, cy - s, cx + s, cy - s, cx + s, cy + s, cx - s, cy + s].map(Math.round), pivot: [Math.round(cx), Math.round(cy - s)], min: -90, max: 90, notes: '' });
+  S.sel = id; if (!S.edit) $('#editBtn').click(); rebuildSoon();
+});
+$('#bgOn').addEventListener('change', () => { if (!S.P) return; S.P.bgRemoval.on = $('#bgOn').checked; S.alpha = computeAlpha(S.img, S.P.bgRemoval); rebuildSoon(); });
+$('#bgTol').addEventListener('input', () => { $('#bgTolV').textContent = $('#bgTol').value; });
+$('#bgTol').addEventListener('change', () => { if (!S.P) return; S.P.bgRemoval.tol = +$('#bgTol').value; S.alpha = computeAlpha(S.img, S.P.bgRemoval); rebuildSoon(); });
+
+/* ---------- director chat ---------- */
+const DIRECTOR = spec => `You are the director inside Animation Studio, a 2D cut-out puppet theatre. You animate one character by rotating its rigged pieces around their joints and moving it on the stage. Stay inside every piece's range; if the user asks for something the rig cannot do, say so and offer the closest thing it can do.
+
+${spec}
+
+Reply with ONLY one JSON object:
+{"reply":"short friendly message to the user",
+ "ideas":[{"title":"...","summary":"one or two sentences describing the motion"}],
+ "animation":{"title":"...","duration":3.0,"loop":true,"keyframes":[{"t":0,"ease":"inOut","pose":{"piece_id":0},"root":{"x":0.5,"y":0.55,"rot":0,"scale":1}}]}}
+Include "ideas" (4 or 5 distinct options in the vein the user describes) when they ask for ideas, options or choices, or when the request is vague. Include "animation" when they ask for a motion or pick an idea. Omit a key you do not use.
+Animation rules: t is seconds from 0 to duration; pose angles are degrees relative to the drawn rest pose (0 = as drawn), positive = clockwise on screen, children inherit their parent's rotation; list only pieces that change at that keyframe, the rest interpolate; ease (linear|in|out|inOut|step) shapes the move INTO that keyframe; root x,y are the character's centre as stage fractions (y down), rot in degrees, scale multiplies size, flip mirrors; use 5-20 keyframes; a looping animation ends where it starts; add life with anticipation, overlap and follow-through (the head and hands settle a beat after the body).`;
+function renderChat() {
+  const log = $('#log'); log.innerHTML = '';
+  const chat = S.P?.chat || [];
+  if (!chat.length) addMsg('sys', LLM.ready() ? `Talking to ${LLM.label()}. Try “Give me ideas” or describe a motion.` : 'Set up a model in Model settings to direct the character.');
+  chat.forEach(m => m.role === 'user' ? addMsg('user', m.content) : renderAiTurn(m.data || { reply: m.content }, false));
+}
+function addMsg(kind, text) { const d = document.createElement('div'); d.className = 'msg ' + kind; d.textContent = text; $('#log').append(d); $('#log').scrollTop = 1e9; return d; }
+function renderAiTurn(data, fresh) {
+  const d = addMsg('ai', data.reply || (data.animation ? 'Here you go.' : ''));
+  (data.ideas || []).forEach(idea => {
+    const b = document.createElement('button'); b.className = 'idea'; b.type = 'button';
+    const t = document.createElement('b'); t.textContent = idea.title; const s = document.createElement('span'); s.textContent = idea.summary;
+    b.append(t, s); b.addEventListener('click', () => send(`Animate this idea: "${idea.title}". ${idea.summary}`)); d.append(b);
+  });
+  if (data.animation && data.animId) {
+    const b = document.createElement('button'); b.className = 'idea'; b.type = 'button'; b.textContent = `▶ ${data.animation.title}`;
+    b.addEventListener('click', () => { const a = S.P.animations.find(x => x.id === data.animId); if (a) { setAnim(a); play(); } }); d.append(b);
+  }
+  $('#log').scrollTop = 1e9;
+}
+async function send(text) {
+  text = text.trim(); if (!text || !S.P || S.ctl) return;
+  if (!LLM.ready()) { addMsg('sys', 'No model is set up. Open Model settings.'); return; }
+  const P = S.P; P.chat.push({ role: 'user', content: text }); addMsg('user', text); $('#promptIn').value = '';
+  const pending = addMsg('ai', 'Thinking…');
+  S.ctl = new AbortController(); $('#stopBtn').hidden = false; $('#sendBtn').disabled = true;
+  try {
+    const turns = P.chat.slice(-16).map(m => ({ role: m.role, content: m.role === 'user' ? m.content : JSON.stringify(m.data || { reply: m.content }) }));
+    while (turns.length && turns[0].role !== 'user') turns.shift();
+    const raw = await LLM.ask({ system: DIRECTOR(rigSpec()), turns, signal: S.ctl.signal, onText: t => { pending.textContent = 'Writing… ' + t.length + ' chars'; } });
+    pending.remove();
+    const data = parseJSON(raw) || { reply: raw };
+    if (data.animation) { const a = normalizeAnim(data.animation); if (a) { P.animations.push(a); data.animation = { title: a.title }; data.animId = a.id; renderAnimSel(); setAnim(a); play(); } else delete data.animation; }
+    P.chat.push({ role: 'assistant', content: data.reply || '', data }); renderAiTurn(data, true); saveSoon();
+  } catch (e) { pending.remove(); addMsg('sys', e.name === 'AbortError' ? 'Stopped.' : (e.message || String(e))); }
+  finally { S.ctl = null; $('#stopBtn').hidden = true; $('#sendBtn').disabled = false; }
+}
+$('#compose').addEventListener('submit', e => { e.preventDefault(); send($('#promptIn').value); });
+$('#promptIn').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send($('#promptIn').value); } });
+$('#ideasBtn').addEventListener('click', () => send(($('#promptIn').value.trim() ? $('#promptIn').value.trim() + ' — ' : '') + 'Give me 4 or 5 different animation ideas for this character' + ($('#promptIn').value.trim() ? ' in that vein.' : '.')));
+$('#stopBtn').addEventListener('click', () => S.ctl?.abort());
+
+/* ---------- transport ---------- */
+function renderAnimSel() { const a = S.P?.animations || []; $('#animSel').innerHTML = '<option value="">Free pose</option>' + a.map(x => `<option value="${esc(x.id)}">${esc(x.title)}</option>`).join(''); $('#animSel').value = S.anim?.id || ''; }
+$('#animSel').addEventListener('change', e => { stopAnim(); setAnim(S.P.animations.find(a => a.id === e.target.value)); });
+$('#playBtn').addEventListener('click', () => S.playing ? stopAnim() : play());
+$('#scrub').addEventListener('input', e => { if (!S.anim) return; stopAnim(); S.t = e.target.value / 1000 * S.anim.duration; applyAnim(S.anim, S.t); updateTransport(); syncAllRows(); draw(); });
+$('#delAnimBtn').addEventListener('click', e => {
+  if (!S.anim) return; const b = e.target;
+  if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Confirm'; setTimeout(() => { delete b.dataset.armed; b.textContent = 'Delete'; }, 3000); return; }
+  S.P.animations = S.P.animations.filter(a => a.id !== S.anim.id); delete b.dataset.armed; b.textContent = 'Delete'; stopAnim(); setAnim(null); renderAnimSel(); saveSoon();
+});
+$('#recBtn').addEventListener('click', async () => {
+  if (!S.P || !window.MediaRecorder || !cv.captureStream) { $('#hud').textContent = 'Recording is not supported in this browser'; return; }
+  const b = $('#recBtn'); if (b.disabled) return; b.disabled = true; b.textContent = 'Recording…';
+  const stream = cv.captureStream(30), chunks = [], type = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+  const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6e6 }); rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  const done = new Promise(r => rec.onstop = r);
+  const joints = S.joints; S.joints = false; rec.start();
+  const len = S.anim ? S.anim.duration * (S.anim.loop ? 2 : 1) : 4; S.t = 0; play();
+  await sleep(len * 1000 + 150); rec.stop(); await done; S.joints = joints; stopAnim(); draw();
+  b.disabled = false; b.textContent = 'Record video';
+  saveFile(`${slug(S.P.name)}-${slug(S.anim?.title || 'pose')}.webm`, new Blob(chunks, { type: 'video/webm' }));
+});
+
+/* ---------- environment & backgrounds ---------- */
+$('#formats').innerHTML = Object.entries(ASPECTS).map(([k, a]) => `<label class="row" style="color:var(--ink);margin:0"><input type="checkbox" value="${k}"${['16:9', 'iphone', 'ipad'].includes(k) ? ' checked' : ''}> ${a.label}</label>`).join('');
+function renderEnv() { const e = S.P?.environment || {}; $('#envTitle').textContent = e.title || 'Environment'; $('#envDesc').value = e.description || ''; $('#envPrompt').value = e.prompt || ''; }
+$('#envDesc').addEventListener('change', () => { S.P.environment.description = $('#envDesc').value; saveSoon(); });
+$('#envPrompt').addEventListener('change', () => { S.P.environment.prompt = $('#envPrompt').value; saveSoon(); });
+$('#copyPromptBtn').addEventListener('click', () => copyText($('#envPrompt').value, $('#bgStatus')));
+$('#envBtn').addEventListener('click', async () => {
+  if (!S.P || !S.img) return; if (!LLM.ready()) return status('#bgStatus', 'No model is set up. Open Model settings.', true);
+  status('#bgStatus', 'Imagining the world around this character…'); $('#envBtn').disabled = true;
+  try {
+    const t = await LLM.ask({ system: 'You are a production designer for 2D animation. Reply with JSON only.', images: [await analyzeImageBlob()], turns: [{ role: 'user', content: `Look at this character (${S.P.character?.description || ''}). Imagine the place it lives or would perform in. Reply with only JSON {"title":"","description":"4-6 vivid sentences: place, time of day, light, palette, mood, key props","prompt":"one detailed image-generation prompt for that empty scene in the same art style as the character, wide shot, open floor space centre-foreground where a character could stand, no people, no characters, no text"}${$('#envDesc').value ? '\nThe user\'s current notes, keep their intent: ' + $('#envDesc').value : ''}` }] });
+    const j = parseJSON(t); if (!j?.prompt) throw new Error('The model did not return an environment.');
+    S.P.environment = { title: j.title || '', description: j.description || '', prompt: j.prompt }; renderEnv(); saveSoon(); status('#bgStatus', 'Environment written. Render it when ready.');
+  } catch (e) { status('#bgStatus', e.message, true); } finally { $('#envBtn').disabled = false; }
+});
+let spicyTool = null;
+async function spicy(prompt, w, h) {
+  const mcp = S.cap.mcp; if (!mcp) throw { code: 'no_mcp' };
+  const names = spicyTool ? [spicyTool] : SPICY_TOOLS; let last;
+  for (const tool of names) {
+    try {
+      const r = await mcp.callTool(SPICY_SERVER, tool, { prompt, width: w, height: h, steps: 8, cfg: 1, seed: -1 });
+      spicyTool = tool;
+      const im = r.content?.find(c => c.type === 'image');
+      if (im) { const bin = atob(im.data), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return { blob: new Blob([u8], { type: im.mimeType || 'image/png' }) }; }
+      const txt = typeof r.payload === 'string' ? r.payload : JSON.stringify(r.payload || ''); const m = txt.match(/https:\/\/[^\s"']+/); if (m) return { url: m[0] };
+      throw { code: 'tool_error', message: 'No image in the reply.' };
+    } catch (e) { last = e; if (!['not_in_manifest', 'bad_request', 'tool_error'].includes(e.code)) break; }
+  }
+  throw last;
+}
+function spicyErr(e) {
+  return ({ no_mcp: 'Spicy can only be called when this page runs as a claude.ai artifact. Copy the prompt and render it elsewhere, then Import image.',
+    server_not_connected: 'Add your "Marks Image Creator" connector in claude.ai Settings → Connectors, then try again.', needs_reauth: 'Reconnect Marks Image Creator in claude.ai Settings → Connectors.',
+    not_in_manifest: 'Spicy was not allowed for this page. Allow the connector when asked, or use the artifact menu → Permissions.', approval_required: 'Approve the image creator when claude.ai asks, then press Render again.',
+    selection_required: 'Choose which image connector to use in the prompt claude.ai shows.', server_unavailable: 'Spicy is not answering right now (the Space may be waking up). Try again in a minute.' })[e?.code] || (e?.message || 'Image generation failed.');
+}
+$('#renderBtn').addEventListener('click', async () => {
+  const P = S.P; if (!P) return; const prompt = $('#envPrompt').value.trim(); if (!prompt) return status('#bgStatus', 'Write or generate an image prompt first.', true);
+  const fmts = $$('#formats input:checked').map(i => i.value); if (!fmts.length) return status('#bgStatus', 'Pick at least one format.', true);
+  const b = $('#renderBtn'); b.disabled = true; const log = [];
+  for (const f of fmts) {
+    const [w, h] = ASPECTS[f].gen; log.push(`${ASPECTS[f].label}: rendering…`); status('#bgStatus', log.join('\n'));
+    try {
+      const r = await spicy(prompt, w, h);
+      if (r.blob) { await addBackground(r.blob, f, prompt, `${P.environment.title || P.name} · ${ASPECTS[f].label}`); log[log.length - 1] = `${ASPECTS[f].label}: saved`; }
+      else log[log.length - 1] = `${ASPECTS[f].label}: Spicy returned a link this page cannot load: ${r.url}\nOpen it, save the image, then Import image.`;
+    } catch (e) { log[log.length - 1] = `${ASPECTS[f].label}: ${spicyErr(e)}`; status('#bgStatus', log.join('\n'), true); if (['no_mcp', 'server_not_connected', 'needs_reauth', 'not_in_manifest'].includes(e?.code)) break; }
+    status('#bgStatus', log.join('\n'));
+  }
+  b.disabled = false;
+});
+function nearestAspect(w, h) { let best = '16:9', bd = 9; for (const [k, a] of Object.entries(ASPECTS)) { const d = Math.abs(Math.log((w / h) / (a.w / a.h))); if (d < bd) { bd = d; best = k; } } return best; }
+async function addBackground(blob, aspect, prompt, name) {
+  const img = await loadImg(URL.createObjectURL(blob));
+  const ref = await S.store.putBlob(blob);
+  const bgObj = { id: uid(), name, aspect: aspect || nearestAspect(img.width, img.height), w: img.width, h: img.height, ref, prompt: prompt || '', profileId: S.P?.id || null, createdAt: Date.now() };
+  await S.store.saveBackground(bgObj); S.backgrounds.push(bgObj); renderBgs();
+  if (!S.P.backgroundId) await useBackground(bgObj.id);
+  return bgObj;
+}
+$('#importBgBtn').addEventListener('click', () => $('#bgFileIn').click());
+$('#bgFileIn').addEventListener('change', async e => {
+  for (const f of e.target.files) { try { await addBackground(f, null, '', f.name.replace(/\.[^.]+$/, '')); status('#bgStatus', 'Imported ' + f.name); } catch (er) { status('#bgStatus', 'Import failed: ' + (er.message || er.code), true); } }
+  e.target.value = '';
+});
+async function setBackground(id, quiet) {
+  S.bgImg = null; S.bgId = id || null;
+  const b = S.backgrounds.find(x => x.id === id); if (b) { try { S.bgImg = await loadImg(await refURL(b.ref)); } catch { if (!quiet) status('#bgStatus', 'That background image could not be loaded.', true); } }
+  draw();
+}
+async function useBackground(id) {
+  const P = S.P; if (!P) return; P.backgroundId = id; const b = S.backgrounds.find(x => x.id === id);
+  if (b && b.aspect && ASPECTS[b.aspect] && P.aspect !== b.aspect) { P.aspect = b.aspect; fillProfileForm(); fitStage(); }
+  await setBackground(id); renderBgs(); saveSoon();
+}
+async function renderBgs() {
+  const mine = $('#bgFilter').value === 'mine', list = S.backgrounds.filter(b => !mine || b.profileId === S.P?.id).sort((a, b) => b.createdAt - a.createdAt);
+  const g = $('#bgGrid');
+  g.innerHTML = `<button class="bg${!S.P?.backgroundId ? ' sel' : ''}" data-id="" title="Default stage"><span>Default stage</span></button>` + list.map(b => `<div class="bg${b.id === S.P?.backgroundId ? ' sel' : ''}" role="button" tabindex="0" data-id="${esc(b.id)}" title="${esc(b.name)}"><img alt="" data-ref="${esc(b.ref)}"><span>${esc(ASPECTS[b.aspect]?.label.split(' ')[0] || b.aspect)}</span><button class="x" data-del="${esc(b.id)}" aria-label="Delete background">×</button></div>`).join('');
+  for (const im of g.querySelectorAll('img[data-ref]')) refURL(im.dataset.ref).then(u => { if (u) im.src = u; });
+}
+$('#bgFilter').addEventListener('change', renderBgs);
+$('#bgGrid').addEventListener('click', async e => {
+  const del = e.target.closest('[data-del]');
+  if (del) { e.stopPropagation(); if (!del.dataset.armed) { del.dataset.armed = 1; del.textContent = 'Delete?'; return; }
+    const id = del.dataset.del; try { await S.store.deleteBackground(id); } catch {} S.backgrounds = S.backgrounds.filter(b => b.id !== id); if (S.P?.backgroundId === id) await useBackground(null); renderBgs(); return; }
+  const t = e.target.closest('.bg'); if (t) useBackground(t.dataset.id || null);
+});
+
+/* ---------- tabs & settings ---------- */
+function setTab(t) { $$('[role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t)); $$('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== t); lsSet('as.tab', t); }
+$$('[role=tab]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+function badge() { $('#llmBadge').textContent = 'Model: ' + LLM.label(); }
+function showProv() { $$('[data-prov]').forEach(d => d.hidden = d.dataset.prov !== $('#provSel').value); }
+$('#settingsBtn').addEventListener('click', () => {
+  const c = LLM.cfg; $('#provSel').value = c.provider; $('#tierSel').value = c.tier; $('#anKey').value = c.anKey; $('#anModel').value = c.anModel; $('#oaBase').value = c.oaBase; $('#oaKey').value = c.oaKey; $('#oaModel').value = c.oaModel;
+  $('#claudeAvail').textContent = S.cap.sample ? 'Available: uses your own Claude account. The first request asks your permission.' : 'Not available here (only inside claude.ai). Pick another provider.';
+  showProv(); $('#settings').hidden = false;
+});
+$('#provSel').addEventListener('change', showProv);
+$('#setClose').addEventListener('click', () => {
+  Object.assign(LLM.cfg, { provider: $('#provSel').value, tier: $('#tierSel').value, anKey: $('#anKey').value.trim(), anModel: $('#anModel').value.trim() || 'claude-sonnet-5-5', oaBase: $('#oaBase').value.trim(), oaKey: $('#oaKey').value.trim(), oaModel: $('#oaModel').value.trim() || 'gpt-4o' });
+  LLM.save(); $('#settings').hidden = true; if (S.P && !S.P.chat.length) renderChat();
+});
+$('#settings').addEventListener('click', e => { if (e.target.id === 'settings') $('#setClose').click(); });
+
+/* ---------- boot ---------- */
+async function boot() {
+  setTab(lsGet('as.tab', 'rig'));
+  S.store = Local;
+  await openProfile(demoProfile());
+  badge();
+  if (window.claude?.use) {
+    const [sample, mcp, db, assets, downloads] = await Promise.all(['sample', 'mcp', 'db', 'assets', 'downloads'].map(n => window.claude.use(n).catch(() => null)));
+    Object.assign(S.cap, { sample, mcp, db, assets, downloads });
+    if (db) S.store = Artifact;
+    if (mcp) { try { const l = await mcp.listTools(SPICY_SERVER); const t = l.servers?.[0]?.tools?.map(x => x.name).find(n => /generate_krea_image/.test(n)); if (t) spicyTool = t; } catch {} }
+  }
+  if (!LLM.cfg.provider || (LLM.cfg.provider === 'claude' && !S.cap.sample && lsGet('as.llm', null) === null)) { LLM.cfg.provider = S.cap.sample ? 'claude' : 'anthropic'; }
+  badge();
+  try { S.profiles = await S.store.listProfiles(); S.backgrounds = await S.store.listBackgrounds(); }
+  catch (e) { status('#profStatus', 'Could not load saved profiles: ' + (e.message || e.code), true); }
+  const last = S.profiles.find(p => p.id === lsGet('as.last', '')) || S.profiles.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+  if (last) await openProfile(last); else { renderProfileSel(); renderChat(); renderBgs(); }
+}
+boot();
+}
+</script>
