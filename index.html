@@ -335,8 +335,8 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
     </select>
     <div id="oaImgFields" hidden>
       <label for="oaImgModel">OpenAI image model</label>
-      <div class="row"><input type="text" id="oaImgModel" placeholder="automatic" list="oaImgList" class="grow" style="width:auto"><datalist id="oaImgList"></datalist><button id="oaImgFind" type="button">Find my image models</button></div>
-      <p class="hint" id="oaImgFound">Leave it empty to use the newest image model your OpenAI account offers.</p>
+      <div class="row"><select id="oaImgModel" class="grow" style="width:auto"><option value="">Automatic (newest your account offers)</option></select><button id="oaImgFind" type="button">Refresh list</button></div>
+      <p class="hint" id="oaImgFound">The list fills in from your OpenAI account once your key is entered.</p>
       <p class="hint">Uses the OpenAI key and base URL from the model section above. Characters and pieces come back on a transparent background, already cut out.</p>
       <div class="row"><button id="oaImgTest" type="button">Test with a small image</button><span class="small" id="oaImgTestOut"></span></div>
       <img id="oaImgTestPic" alt="OpenAI test image" hidden style="margin-top:8px;width:96px;height:96px;object-fit:contain;border-radius:8px;border:1px solid var(--line);background:repeating-conic-gradient(#ccc 0 25%,#fff 0 50%) 0 0/16px 16px">
@@ -1479,8 +1479,33 @@ async function openaiImageModels() {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw { message: 'OpenAI said: ' + (j.error?.message || 'HTTP ' + r.status) };
   const ids = (j.data || []).map(m => m.id).filter(id => /image|dall-e/i.test(id) && !/edit|variation|preview-transcribe/i.test(id));
-  const rank = id => (/^gpt-image/i.test(id) ? 2e6 : /^dall-e-3/i.test(id) ? 1e6 : /^dall-e/i.test(id) ? 5e5 : 0) + (parseFloat((id.match(/(\d+(?:\.\d+)?)(?!.*\d)/) || [0, 0])[1]) || 0) * 1000 - (/mini/i.test(id) ? 100 : 0) - id.length;
-  return ids.sort((a, b) => rank(b) - rank(a));
+  return ids.sort((a, b) => imgModelRank(b) - imgModelRank(a) || (a < b ? -1 : 1));
+}
+// gpt-image-2.6 > 2.5 > 2 > 1.5; within a version: plain > named variant (flare, sunburst...) > mini; alias > dated snapshot.
+function imgModelRank(id) {
+  const g = id.match(/^gpt-image-(\d+(?:\.\d+)?)(.*)$/i);
+  if (g) { const rest = g[2]; return 1e6 + parseFloat(g[1]) * 1000 - (/mini/i.test(rest) ? 300 : 0) - (/-[a-z]/i.test(rest.replace(/-mini/i, '')) ? 20 : 0) - (/\d{4}-\d{2}-\d{2}/.test(rest) ? 5 : 0); }
+  if (/^chatgpt-image/i.test(id)) return 5e5;
+  if (/^dall-e-3/i.test(id)) return 4e5;
+  return /^dall-e/i.test(id) ? 3e5 : 0;
+}
+const imgModelLabel = id => id + (/\d{4}-\d{2}-\d{2}$/.test(id) ? ' (dated snapshot)' : /mini/i.test(id) ? ' (smaller, cheaper)' : '');
+function fillImgModels(list, keep) {
+  const sel = $('#oaImgModel'), cur = keep ?? sel.value;
+  const opts = [`<option value="">Automatic${list.length ? ' (now ' + esc(list[0]) + ')' : ' (newest your account offers)'}</option>`, ...list.map(m => `<option value="${esc(m)}">${esc(imgModelLabel(m))}</option>`)];
+  if (cur && !list.includes(cur)) opts.push(`<option value="${esc(cur)}">${esc(cur)} (not on your account)</option>`);
+  sel.innerHTML = opts.join(''); sel.value = cur || '';
+}
+async function loadImgModels() {
+  const out = $('#oaImgFound'), b = $('#oaImgFind'), saved = { key: LLM.cfg.oaKey, base: LLM.cfg.oaBase };
+  LLM.cfg.oaKey = $('#oaKey').value.trim(); LLM.cfg.oaBase = $('#oaBase').value.trim() || 'https://api.openai.com/v1';
+  if (!LLM.cfg.oaKey) { out.textContent = 'Paste your OpenAI API key above, then press Refresh list.'; Object.assign(LLM.cfg, saved); return; }
+  b.disabled = true; out.textContent = 'Asking OpenAI which image models your key can use…';
+  try {
+    const list = await openaiImageModels(); fillImgModels(list);
+    out.textContent = list.length ? `Your account offers ${list.length} image model${list.length > 1 ? 's' : ''}. Automatic uses ${list[0]}.` : 'Your OpenAI account lists no image models. Image generation may need organisation verification in the OpenAI dashboard (Settings → Organization → General).';
+  } catch (e) { out.textContent = e.message || String(e); }
+  finally { b.disabled = false; Object.assign(LLM.cfg, saved); }
 }
 let oaAutoModel = '';
 async function resolveImageModel() {
@@ -1787,26 +1812,18 @@ function showProv() {
   const m = $('#imgSel').value, openai = m === 'openai' || (m === 'auto' && $('#provSel').value === 'openai' && /api\.openai\.com/i.test($('#oaBase').value || ''));
   $('#oaImgFields').hidden = !openai; $('#hfFields').hidden = openai;
 }
-$('#imgSel').addEventListener('change', showProv); $('#oaBase').addEventListener('input', showProv);
+$('#imgSel').addEventListener('change', () => { showProv(); if (!$('#oaImgFields').hidden && $('#oaKey').value.trim() && $('#oaImgModel').options.length < 2) loadImgModels(); });
+$('#oaBase').addEventListener('input', showProv);
+$('#oaKey').addEventListener('change', () => { if (!$('#oaImgFields').hidden) loadImgModels(); });
 $('#settingsBtn').addEventListener('click', () => {
   const c = LLM.cfg; $('#provSel').value = c.provider; $('#tierSel').value = c.tier; $('#anKey').value = c.anKey; $('#anModel').value = c.anModel; $('#oaBase').value = c.oaBase; $('#oaKey').value = c.oaKey; $('#oaModel').value = c.oaModel;
   $('#claudeAvail').textContent = S.cap.sample ? 'Available: uses your own Claude account. The first request asks your permission.' : 'Not available here (only inside claude.ai). Pick another provider.';
-  $('#imgSel').value = IMG.mode; $('#oaImgModel').value = IMG.oaImgModel || ''; $('#hfSpace').value = IMG.space; $('#hfToken').value = IMG.token; $('#hfTestOut').textContent = '';
+  $('#imgSel').value = IMG.mode; fillImgModels([], IMG.oaImgModel || ''); $('#hfSpace').value = IMG.space; $('#hfToken').value = IMG.token; $('#hfTestOut').textContent = '';
   showProv(); $('#settings').hidden = false;
+  if (!$('#oaImgFields').hidden && LLM.cfg.oaKey) loadImgModels();
 });
 $('#provSel').addEventListener('change', showProv);
-$('#oaImgFind').addEventListener('click', async () => {
-  const out = $('#oaImgFound'), b = $('#oaImgFind'), saved = { key: LLM.cfg.oaKey, base: LLM.cfg.oaBase };
-  LLM.cfg.oaKey = $('#oaKey').value.trim(); LLM.cfg.oaBase = $('#oaBase').value.trim() || 'https://api.openai.com/v1';
-  b.disabled = true; out.textContent = 'Asking OpenAI which image models your key can use…';
-  try {
-    const list = await openaiImageModels();
-    $('#oaImgList').innerHTML = list.map(m => `<option value="${esc(m)}">`).join('');
-    if (!list.length) out.textContent = 'Your OpenAI account lists no image models. Image generation may need organisation verification in the OpenAI dashboard (Settings → Organization → General).';
-    else { if (!$('#oaImgModel').value.trim() || !list.includes($('#oaImgModel').value.trim())) $('#oaImgModel').value = list[0]; out.textContent = `Your account offers: ${list.join(', ')}. Using ${$('#oaImgModel').value}; press Test to try it.`; }
-  } catch (e) { out.textContent = e.message || String(e); }
-  finally { b.disabled = false; Object.assign(LLM.cfg, saved); }
-});
+$('#oaImgFind').addEventListener('click', loadImgModels);
 $('#oaImgTest').addEventListener('click', async () => {
   const out = $('#oaImgTestOut'), b = $('#oaImgTest'), pic = $('#oaImgTestPic');
   const saved = { key: LLM.cfg.oaKey, base: LLM.cfg.oaBase, model: IMG.oaImgModel };
