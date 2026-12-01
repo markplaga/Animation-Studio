@@ -1456,7 +1456,30 @@ const IMG = Object.assign({ mode: 'auto', space: 'MarkTheArtist/Spicy-krea2', to
 const imgRoute = () => IMG.mode === 'connector' ? 'connector' : IMG.mode === 'hf' ? 'hf' : (S.cap.mcp && !IMG.token ? 'connector' : 'hf');
 const imageReady = () => imgRoute() === 'connector' ? !!S.cap.mcp : !!IMG.space;
 let gradioClient = null, gradioKey = '';
-async function spicyHF(prompt, w, h) {
+const spaceHost = id => 'https://' + id.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.hf.space';
+const SPICY_ARGS = (prompt, w, h) => [prompt, w, h, -1, 8, 1, 'Euler', false, 'krea2_darkbrush.safetensors', 0.8, '', false, false, 512];
+// Direct Gradio REST API with the token on every request, so the GPU time is charged to the token's account.
+async function spicyREST(prompt, w, h) {
+  const host = spaceHost(IMG.space), auth = IMG.token ? { Authorization: 'Bearer ' + IMG.token } : {};
+  const r1 = await fetch(host + '/gradio_api/call/generate_image', { method: 'POST', headers: { 'Content-Type': 'application/json', ...auth }, body: JSON.stringify({ data: SPICY_ARGS(prompt, w, h) }) });
+  if (r1.status === 401 || r1.status === 403) throw { message: hfMsg({ message: 'HTTP ' + r1.status + ' unauthorized' }, '') };
+  if (!r1.ok) throw { message: hfMsg({ message: 'HTTP ' + r1.status + ' ' + (await r1.text()).slice(0, 200) }, 'Spicy refused the request') };
+  const { event_id } = await r1.json();
+  const r2 = await fetch(host + '/gradio_api/call/generate_image/' + event_id, { headers: auth });
+  const text = await r2.text();
+  let ev = '', result = null, err = null;
+  for (const line of text.split('\n')) {
+    if (line.startsWith('event:')) ev = line.slice(6).trim();
+    else if (line.startsWith('data:')) { const d = line.slice(5).trim(); if (ev === 'complete') result = d; if (ev === 'error') err = d; }
+  }
+  if (err !== null || !result) { let m = err; try { m = JSON.parse(err); } catch {} throw { message: hfMsg({ message: String(m || 'no details') }, 'Spicy failed'), raw: String(m || '') }; }
+  const f = JSON.parse(result)[0], url = f?.url;
+  if (!url) throw { message: 'Spicy answered without an image.' };
+  const res = await fetch(url, { headers: auth });
+  if (!res.ok) throw { message: 'Could not download the image (' + res.status + ').' };
+  return { blob: await res.blob() };
+}
+async function spicyGradioClient(prompt, w, h) {
   const key = IMG.space + '|' + IMG.token;
   if (!gradioClient || gradioKey !== key) {
     let mod; try { mod = await import('https://cdn.jsdelivr.net/npm/@gradio/client@2.7.2/+esm'); } catch { throw { message: 'Could not load the Gradio client library from cdn.jsdelivr.net.' }; }
@@ -1464,7 +1487,7 @@ async function spicyHF(prompt, w, h) {
     catch (e) { gradioClient = null; throw { message: hfMsg(e, 'Could not connect to the Space ' + IMG.space) }; }
   }
   let r;
-  try { r = await gradioClient.predict('/generate_image', [prompt, w, h, -1, 8, 1, 'Euler', false, 'krea2_darkbrush.safetensors', 0.8, '', false, false, 512]); }
+  try { r = await gradioClient.predict('/generate_image', SPICY_ARGS(prompt, w, h)); }
   catch (e) { throw { message: hfMsg(e, 'Spicy failed') }; }
   const f = Array.isArray(r?.data) ? r.data[0] : null, url = f?.url || (typeof f === 'string' ? f : null);
   if (!url) throw { message: 'Spicy answered without an image.' };
@@ -1472,9 +1495,18 @@ async function spicyHF(prompt, w, h) {
   if (!res.ok) throw { message: 'Could not download the image (' + res.status + ').' };
   return { blob: await res.blob() };
 }
+async function spicyHF(prompt, w, h) {
+  try { return await spicyREST(prompt, w, h); }
+  catch (e) { if (e instanceof TypeError) return spicyGradioClient(prompt, w, h); throw e; } // network/CORS problem: try the Gradio library
+}
+// Who does this token belong to? (diagnostic for the Test button)
+async function hfWhoami() {
+  if (!IMG.token) return null;
+  try { const r = await fetch('https://huggingface.co/api/whoami-v2', { headers: { Authorization: 'Bearer ' + IMG.token } }); if (r.status === 401) return { bad: true }; if (!r.ok) return null; const j = await r.json(); return { name: j.name, pro: !!j.isPro }; } catch { return null; }
+}
 function hfMsg(e, fallback) {
   const m = String(e?.message || e?.title || e || '');
-  if (/quota/i.test(m)) return 'Your Hugging Face GPU quota is used up for now' + (IMG.token ? '' : ' (no token set, so you get the small anonymous quota; add your token in Model settings)') + '. It refills over time; Hugging Face PRO raises it.';
+  if (/quota/i.test(m)) return (IMG.token ? 'Hugging Face says the GPU quota is used up' : 'No Hugging Face token is set, so this uses the small shared anonymous quota, which is used up. Add your token in Model settings') + '. Spicy said: "' + m.slice(0, 220) + '"';
   if (/401|403|unauthor|invalid.*token/i.test(m)) return 'Hugging Face rejected the token. Check it in Model settings.';
   if (/loading|still loading|sleep|starting/i.test(m)) return 'The Space is waking up or still loading its models. Try again in a few minutes.';
   return fallback + (m ? ': ' + m.slice(0, 200) : '.');
@@ -1698,9 +1730,12 @@ $('#settingsBtn').addEventListener('click', () => {
 $('#provSel').addEventListener('change', showProv);
 $('#hfTest').addEventListener('click', async () => {
   const out = $('#hfTestOut'), b = $('#hfTest'); Object.assign(IMG, { space: $('#hfSpace').value.trim() || IMG.space, token: $('#hfToken').value.trim() });
-  b.disabled = true; out.textContent = 'Painting a 256 px test image…';
-  try { const r = await spicyHF('a small red apple on a plain white background, flat vector', 256, 256); out.textContent = `Works: got a ${Math.round(r.blob.size / 1024)} KB image.`; }
-  catch (e) { out.textContent = e.message || String(e); } finally { b.disabled = false; }
+  b.disabled = true; out.textContent = 'Checking the token…';
+  const who = await hfWhoami();
+  const tokenNote = !IMG.token ? 'No token set (anonymous quota). ' : who?.bad ? 'Hugging Face rejected this token. ' : who ? `Token belongs to ${who.name}${who.pro ? ' (PRO)' : ''}. ` : 'Token set. ';
+  out.textContent = tokenNote + 'Painting a 256 px test image…';
+  try { const r = await spicyHF('a small red apple on a plain white background, flat vector', 256, 256); out.textContent = tokenNote + `Works: got a ${Math.round(r.blob.size / 1024)} KB image.`; }
+  catch (e) { out.textContent = tokenNote + (e.message || String(e)); } finally { b.disabled = false; }
 });
 $('#setClose').addEventListener('click', () => {
   Object.assign(LLM.cfg, { provider: $('#provSel').value, tier: $('#tierSel').value, anKey: $('#anKey').value.trim(), anModel: $('#anModel').value.trim() || 'claude-sonnet-5-5', oaBase: $('#oaBase').value.trim(), oaKey: $('#oaKey').value.trim(), oaModel: $('#oaModel').value.trim() || 'gpt-4o' });
