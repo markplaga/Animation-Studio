@@ -126,6 +126,8 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
   <select id="profileSel" aria-label="Character profile"></select>
   <button class="primary" id="newBtn">New from image</button>
   <button id="createBtn">Create character</button>
+  <button id="openFileBtn" title="Open a saved .animstudio.json file">Open saved file</button>
+  <input type="file" id="bundleIn" accept=".json,application/json" hidden>
   <input type="file" id="fileIn" accept="image/*" hidden>
   <span class="grow"></span>
   <span class="small" id="llmBadge"></span>
@@ -201,8 +203,16 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
       </div>
       <label class="row" style="color:var(--ink)"><input type="checkbox" id="pFlip"> Mirror horizontally</label>
       <label class="row" style="color:var(--ink)"><input type="checkbox" id="pBlend"> Blend into background (contact shadow and light match)</label>
+      <h2 style="margin-top:16px">Save and restore</h2>
+      <p class="hint">One file holds everything for this character: its picture, pieces and joints, poses, animations, backgrounds (with their images), environment, chat and settings. Open it later, on any device, to get it all back.</p>
+      <div class="row">
+        <button id="exportBtn" class="primary">Save to file</button>
+        <button id="backupAllBtn">Back up all profiles</button>
+        <button id="openFileBtn2">Open saved file</button>
+      </div>
+      <div class="status" id="bundleStatus"></div>
+      <label class="row" style="color:var(--ink)"><input type="checkbox" id="incKeys"> Include my API keys in the file (only for your own backups; anyone with the file can use them)</label>
       <div class="row" style="margin-top:10px">
-        <button id="exportBtn">Export profile JSON</button>
         <button id="copySpecBtn">Copy rig spec</button>
         <button id="delProfileBtn">Delete profile</button>
       </div>
@@ -1151,7 +1161,90 @@ $('#pAspect').innerHTML = Object.entries(ASPECTS).map(([k, a]) => `<option value
   Object.assign(P.placement, { x: +$('#pX').value, y: +$('#pY').value, h: +$('#pH').value || .8, rot: +$('#pRot').value || 0, flip: $('#pFlip').checked });
   S.root = null; renderProfileSel(); fitStage(); draw(); saveSoon();
 }));
-$('#exportBtn').addEventListener('click', () => { if (S.P) saveFile(`${slug(S.P.name)}.profile.json`, new Blob([JSON.stringify({ ...S.P, rigSpec: rigSpec() }, null, 2)], { type: 'application/json' })); });
+/* ---------- one-file save and restore (.animstudio.json) ---------- */
+const BUNDLE_FORMAT = 'animation-studio', BUNDLE_VERSION = 1;
+async function refToDataURL(ref, type = 'image/png') {
+  if (!ref || ref.startsWith('embedded:')) return null;
+  if (ref.startsWith('local:')) { const b = await idbOp('blobs', 'readonly', s => s.get(ref.slice(6))); if (b) return new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); }); return null; }
+  const im = await loadImg(await refURL(ref)); const c = document.createElement('canvas'); c.width = im.naturalWidth || im.width; c.height = im.naturalHeight || im.height;
+  c.getContext('2d').drawImage(im, 0, 0); return c.toDataURL(type, 0.9);
+}
+const canvasURL = c => c.toDataURL('image/png');
+function settingsSnapshot(withKeys) {
+  const l = LLM.cfg, out = { llm: { provider: l.provider, tier: l.tier, anModel: l.anModel, oaBase: l.oaBase, oaModel: l.oaModel }, images: { mode: IMG.mode, space: IMG.space } };
+  if (withKeys) { out.llm.anKey = l.anKey; out.llm.oaKey = l.oaKey; out.images.token = IMG.token; }
+  return out;
+}
+// Packs profiles into one JSON document: every image the profiles use is embedded as a data URL in `assets`.
+async function buildBundle(profiles, withKeys) {
+  const assets = {}, backgrounds = [], usedBg = new Set(); let n = 0;
+  const embed = async (ref, type, fallbackCanvas) => {
+    let url = null; try { url = await refToDataURL(ref, type); } catch {}
+    if (!url && fallbackCanvas) url = canvasURL(fallbackCanvas);
+    if (!url) return null; const key = 'a' + (++n); assets[key] = url; return 'embedded:' + key;
+  };
+  const outProfiles = [];
+  for (const P0 of profiles) {
+    const P = JSON.parse(JSON.stringify(P0)); delete P.touched;
+    const isOpen = S.P && S.P.id === P.id;
+    P.image.ref = await embed(P.image.ref, 'image/png', isOpen && !P.kit ? S.img : null) || P.image.ref;
+    if (P.kit) for (const q of P.rig.parts) if (q.texRef) q.texRef = await embed(q.texRef, 'image/png', isOpen ? S.kitImgs[q.id] : null) || q.texRef;
+    outProfiles.push(P);
+    for (const b of S.backgrounds) if (b.profileId === P.id || b.id === P.backgroundId) usedBg.add(b.id);
+  }
+  for (const b of S.backgrounds) if (usedBg.has(b.id)) {
+    const ref = await embed(b.ref, 'image/jpeg'); if (!ref) continue;
+    backgrounds.push({ ...b, ref, builtin: undefined, fromBuiltin: !!b.builtin });
+  }
+  return { format: BUNDLE_FORMAT, version: BUNDLE_VERSION, app: 'Animation Studio', savedAt: new Date().toISOString(), profiles: outProfiles, backgrounds, settings: settingsSnapshot(withKeys), assets };
+}
+async function saveBundle(all) {
+  const out = $('#bundleStatus'); if (!S.P && !all) return;
+  await saveNow();
+  out.className = 'status'; out.textContent = 'Packing pictures into the file…';
+  try {
+    const list = all ? [...S.profiles.filter(p => p.id !== S.P?.id), S.P].filter(Boolean) : [S.P];
+    const bundle = await buildBundle(list, $('#incKeys').checked);
+    const blob = new Blob([JSON.stringify(bundle)], { type: 'application/json' });
+    const name = all ? `animation-studio-backup-${new Date().toISOString().slice(0, 10)}.animstudio.json` : `${slug(S.P.name)}.animstudio.json`;
+    await saveFile(name, blob);
+    out.textContent = `Saved ${name} (${(blob.size / 1048576).toFixed(1)} MB, ${list.length} profile${list.length > 1 ? 's' : ''}, ${bundle.backgrounds.length} background${bundle.backgrounds.length === 1 ? '' : 's'}${$('#incKeys').checked ? ', with API keys' : ''}).`;
+  } catch (e) { out.className = 'status err'; out.textContent = 'Could not save the file: ' + (e.message || e.code || e); }
+}
+const dataURLToBlob = async u => (await fetch(u)).blob();
+async function openBundle(file) {
+  const out = $('#bundleStatus'); setTab('prof'); out.className = 'status'; out.textContent = 'Opening ' + file.name + '…';
+  try {
+    const b = JSON.parse(await file.text());
+    if (b?.format !== BUNDLE_FORMAT || !Array.isArray(b.profiles)) throw new Error('This is not an Animation Studio file.');
+    const refs = {};
+    const ref = async r => { if (!r?.startsWith('embedded:')) return r; const k = r.slice(9); if (refs[k]) return refs[k]; const u = b.assets?.[k]; if (!u?.startsWith('data:image/')) return null; return refs[k] = await S.store.putBlob(await dataURLToBlob(u)); };
+    let added = 0, updated = 0;
+    for (const bg of b.backgrounds || []) {
+      if (EXAMPLE_BGS.find(x => x.id === bg.id)) continue;
+      const nb = { ...bg, ref: await ref(bg.ref) }; delete nb.fromBuiltin; if (!nb.ref) continue;
+      await S.store.saveBackground(nb); S.backgrounds = S.backgrounds.filter(x => x.id !== nb.id); S.backgrounds.push(nb);
+    }
+    let last = null;
+    for (const P of b.profiles) {
+      P.image.ref = await ref(P.image.ref);
+      if (P.kit) for (const q of P.rig.parts) if (q.texRef) q.texRef = await ref(q.texRef);
+      if (P.image.ref) delete P.demo; P.updatedAt = Date.now();
+      await S.store.saveProfile(P);
+      const i = S.profiles.findIndex(x => x.id === P.id); if (i >= 0) { S.profiles[i] = P; updated++; } else { S.profiles.push(P); added++; }
+      last = P;
+    }
+    const st = b.settings || {};
+    if (st.llm) { Object.assign(LLM.cfg, Object.fromEntries(Object.entries(st.llm).filter(([, v]) => v != null && v !== ''))); LLM.save(); }
+    if (st.images) { Object.assign(IMG, Object.fromEntries(Object.entries(st.images).filter(([, v]) => v != null && v !== ''))); lsSet('as.img', IMG); badge(); }
+    if (last) await openProfile(last);
+    out.className = 'status'; out.textContent = `Opened ${file.name}: ${added} profile${added === 1 ? '' : 's'} added, ${updated} updated, ${(b.backgrounds || []).length} background${(b.backgrounds || []).length === 1 ? '' : 's'}${st.llm?.anKey || st.images?.token ? ', API keys restored' : ''}.`;
+  } catch (e) { out.className = 'status err'; out.textContent = 'Could not open the file: ' + (e.message || e.code || e); }
+}
+$('#exportBtn').addEventListener('click', () => saveBundle(false));
+$('#backupAllBtn').addEventListener('click', () => saveBundle(true));
+for (const id of ['#openFileBtn', '#openFileBtn2']) $(id).addEventListener('click', () => $('#bundleIn').click());
+$('#bundleIn').addEventListener('change', e => { const f = e.target.files[0]; if (f) openBundle(f); e.target.value = ''; });
 $('#copySpecBtn').addEventListener('click', () => copyText(rigSpec(), $('#profStatus')));
 $('#delProfileBtn').addEventListener('click', async e => {
   const b = e.target; if (!S.P) return;
@@ -1173,7 +1266,7 @@ $('#fileIn').addEventListener('change', e => { const f = e.target.files[0]; if (
 const sw = $('#stageWrap');
 sw.addEventListener('dragover', e => { e.preventDefault(); $('#drop').hidden = false; });
 sw.addEventListener('dragleave', () => $('#drop').hidden = true);
-sw.addEventListener('drop', e => { e.preventDefault(); $('#drop').hidden = true; const f = [...e.dataTransfer.files].find(f => f.type.startsWith('image/')); if (f) importImage(f); });
+sw.addEventListener('drop', e => { e.preventDefault(); $('#drop').hidden = true; const fs = [...e.dataTransfer.files]; const j = fs.find(f => /\.json$/i.test(f.name) || f.type === 'application/json'); if (j) return openBundle(j); const f = fs.find(f => f.type.startsWith('image/')); if (f) importImage(f); });
 async function importImage(file) {
   const url = URL.createObjectURL(file);
   let c; try { c = toCanvas(await loadImg(url), 1024); } catch { return status('#rigStatus', 'That file could not be read as an image.', true); }

@@ -108,6 +108,10 @@ The page is a single static file with no build step. Open `index.html` directly 
 
 Profiles, backgrounds and images are then kept in the browser's IndexedDB.
 
+## Saving to one file
+
+**Profile tab → Save to file** writes a single `.animstudio.json` with everything for a character: picture, pieces and joints, poses, animations, backgrounds (images embedded), environment, chat and settings, plus API keys if you tick the box. **Back up all profiles** saves every profile in one file. **Open saved file** restores it on any device. Format: [docs/file-format.md](docs/file-format.md).
+
 ## Storage
 
 Inside claude.ai, profiles and backgrounds live in the artifact's shared database and images in its asset store. Elsewhere they live in the browser's IndexedDB.
