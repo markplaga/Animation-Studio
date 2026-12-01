@@ -103,8 +103,8 @@ A GitHub login or token does not authenticate to Hugging Face, so the page never
 
 The page is a single static file with no build step. Open `index.html` directly in a browser, or serve it from any static host (GitHub Pages, Netlify, `python3 -m http.server`). Then, in *Model settings*:
 
-1. Pick **Anthropic API** or **OpenAI-compatible** and add a key (stored only in this browser).
-2. Under *Image generator*, choose **Hugging Face directly** (or leave Automatic) and paste a Hugging Face token.
+1. Pick **Anthropic API** or **OpenAI-compatible** and add a key (stored only in this browser). Step-by-step: [docs/getting-api-keys.md](docs/getting-api-keys.md); Anthropic keys come from https://platform.claude.com/settings/keys.
+2. Under *Image generator*, choose **Hugging Face directly** (or leave Automatic) and paste a Hugging Face token from https://huggingface.co/settings/tokens.
 
 Profiles, backgrounds and images are then kept in the browser's IndexedDB.
 

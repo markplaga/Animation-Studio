@@ -88,6 +88,13 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
 .overlay{position:fixed;inset:0;background:#0009;display:grid;place-items:center;padding:16px;z-index:10}
 .sheet{background:var(--panel);border-radius:14px;padding:18px;width:min(520px,100%);max-height:90vh;overflow:auto;border:1px solid var(--line)}
 .hint{font-size:13px;color:var(--dim);margin:6px 0}
+.hint a,.howto a,.keylink{color:var(--joint)}
+.keylink{font-size:13px;font-weight:600;white-space:nowrap}
+.howto{margin:8px 0;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--bg)}
+.howto summary{cursor:pointer;font-weight:600;font-size:13px}
+.howto ol{margin:8px 0;padding-left:20px}
+.howto li{margin:4px 0}
+.howto p{font-size:13px;color:var(--dim);margin:6px 0}
 @media(max-width:1180px){.studio{grid-template-columns:260px minmax(0,1fr) 300px}}
 @media(max-width:960px){
  html,body{height:auto}
@@ -252,7 +259,7 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
 <div class="overlay" id="settings" hidden>
   <div class="sheet" role="dialog" aria-labelledby="setTitle">
     <h2 id="setTitle" style="font-size:20px">Model settings</h2>
-    <p class="hint">Which large language model reads the image, writes environments and directs the puppet. Keys stay in this browser only.</p>
+    <p class="hint">Which large language model reads the image, writes environments and directs the puppet. Keys stay in this browser only. New here? <a href="https://animation-studio-1mnv.netlify.app/help.html" target="_blank" rel="noopener">Step-by-step guide to getting your keys ↗</a></p>
     <label for="provSel">Provider</label>
     <select id="provSel">
       <option value="claude">Claude in this artifact (your Claude account)</option>
@@ -265,13 +272,27 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
       <p class="hint" id="claudeAvail"></p>
     </div>
     <div data-prov="anthropic" hidden>
-      <label for="anKey">API key</label><input type="password" id="anKey" autocomplete="off">
+      <div class="row" style="justify-content:space-between;align-items:baseline"><label for="anKey">API key</label><a class="keylink" href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Get your Anthropic API key ↗</a></div>
+      <input type="password" id="anKey" autocomplete="off" placeholder="sk-ant-…">
+      <details class="howto">
+        <summary>How to get an Anthropic API key (about 3 minutes)</summary>
+        <ol>
+          <li>Open the <a href="https://platform.claude.com/" target="_blank" rel="noopener">Claude Console</a> and sign in, or create an account. It is separate from a claude.ai chat subscription.</li>
+          <li>Add credit: in the Console go to <b>Settings → Billing</b> and buy credits (a small amount, such as $5, lasts a long time here). Some claude.ai plans (Max, Team) include monthly API credits you can claim under claude.ai <b>Settings → Billing</b>.</li>
+          <li>Go to <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Settings → API keys</a> and press <b>Create key</b>. Name it "Animation Studio".</li>
+          <li>Copy the key (it starts with <code>sk-ant-</code>). It is shown only once.</li>
+          <li>Paste it in the box above and press <b>Done</b>.</li>
+        </ol>
+        <p>The key is saved only in this browser and is sent only to Anthropic. Anyone who has it can spend your credit, so don't share it. You can set a monthly spend limit in the Console under <b>Settings → Limits</b>, and delete a key there at any time.</p>
+      </details>
       <label for="anModel">Model</label><input type="text" id="anModel">
-      <p class="hint">Needs the page hosted outside claude.ai (for example GitHub Pages or a local file): claude.ai artifacts block other hosts.</p>
+      <p class="hint">Works when the page is opened outside claude.ai (the Netlify site, GitHub Pages or a local file). Inside claude.ai, use "Claude in this artifact" instead.</p>
     </div>
     <div data-prov="openai" hidden>
       <label for="oaBase">Base URL</label><input type="url" id="oaBase">
-      <label for="oaKey">API key (blank for local servers)</label><input type="password" id="oaKey" autocomplete="off">
+      <div class="row" style="justify-content:space-between;align-items:baseline"><label for="oaKey">API key (blank for local servers)</label><a class="keylink" href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">Get an OpenAI key ↗</a></div>
+      <input type="password" id="oaKey" autocomplete="off">
+      <p class="hint">OpenRouter keys: <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">openrouter.ai/keys</a> (base URL https://openrouter.ai/api/v1). Ollama or LM Studio on your computer need no key.</p>
       <label for="oaModel">Model (must accept images for analysis)</label><input type="text" id="oaModel">
       <p class="hint">Same hosting note as above.</p>
     </div>
@@ -284,8 +305,19 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
     </select>
     <div id="hfFields">
       <label for="hfSpace">Space</label><input type="text" id="hfSpace" autocomplete="off">
-      <label for="hfToken">Hugging Face access token</label><input type="password" id="hfToken" autocomplete="off" placeholder="hf_…">
-      <p class="hint">Spicy runs on Hugging Face ZeroGPU, so it uses your Hugging Face account's GPU quota. Create a read token at huggingface.co/settings/tokens and paste it here; it never leaves this browser except to Hugging Face. A GitHub login or token will not work for this. Works when the page is opened outside claude.ai.</p>
+      <div class="row" style="justify-content:space-between;align-items:baseline"><label for="hfToken">Hugging Face access token</label><a class="keylink" href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">Get your Hugging Face token ↗</a></div>
+      <input type="password" id="hfToken" autocomplete="off" placeholder="hf_…">
+      <details class="howto">
+        <summary>How to get a Hugging Face token (about 2 minutes)</summary>
+        <ol>
+          <li>Sign in or create a free account at <a href="https://huggingface.co/join" target="_blank" rel="noopener">huggingface.co</a>.</li>
+          <li>Open <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">Settings → Access Tokens</a> and press <b>Create new token</b>.</li>
+          <li>Choose <b>Read</b>, name it "Animation Studio", and create it.</li>
+          <li>Copy the token (it starts with <code>hf_</code>), paste it in the box above, then press <b>Test with a small image</b>.</li>
+        </ol>
+        <p>Image generation uses your account's free GPU time, which refills daily; Hugging Face PRO gives much more. The token is saved only in this browser.</p>
+      </details>
+      <p class="hint">A GitHub login or token will not work here: Spicy runs on Hugging Face. Works when the page is opened outside claude.ai.</p>
       <div class="row"><button id="hfTest" type="button">Test with a small image</button><span class="small" id="hfTestOut"></span></div>
     </div>
     <div class="row" style="margin-top:14px"><span class="grow"></span><button id="setClose" class="primary">Done</button></div>
