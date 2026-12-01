@@ -153,6 +153,7 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
         <button id="jointsBtn" class="on">Joints</button>
         <button id="resetPoseBtn">Reset pose</button>
         <button id="addPartBtn">Add piece</button>
+        <button id="checkBtn" title="Draw test poses and let the model fix the cuts">Check cuts</button>
       </div>
       <p class="hint" id="editHint" hidden>Edit mode: drag dots to reshape the selected piece, drag the ring to move its pivot. Double-click an edge to add a point, right-click a point to remove it. Click inside another piece to select it. Painted (created) pieces: drag inside to move, scroll to resize.</p>
       <label for="bgTol">Cut out background (tolerance <span id="bgTolV"></span>)</label>
@@ -460,7 +461,7 @@ const LLM = {
       return j.content.filter(b => b.type === 'text').map(b => b.text).join('');
     }
     const msgs = [{ role: 'system', content: system }, ...turns.map((t, i) => (i === turns.length - 1 && b64s.length) ? { role: t.role, content: [{ type: 'text', text: t.content }, ...b64s.map((b, j) => ({ type: 'image_url', image_url: { url: `data:${images[j].type || 'image/png'};base64,${b}` } }))] } : t)];
-    const r = await fetch(c.oaBase.replace(/\/$/, '') + '/chat/completions', { method: 'POST', signal, headers: { 'content-type': 'application/json', ...(c.oaKey ? { authorization: 'Bearer ' + c.oaKey } : {}) }, body: JSON.stringify({ model: c.oaModel, messages: msgs, max_tokens: 8000 }) });
+    const r = await fetch(c.oaBase.replace(/\/$/, '') + '/chat/completions', { method: 'POST', signal, headers: { 'content-type': 'application/json', ...(c.oaKey ? { authorization: 'Bearer ' + c.oaKey } : {}) }, body: JSON.stringify({ model: c.oaModel, messages: msgs, ...(/api\.openai\.com/i.test(c.oaBase) ? { max_completion_tokens: 16000 } : { max_tokens: 8000 }) }) });
     const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || 'API error ' + r.status);
     return j.choices?.[0]?.message?.content || '';
   },
@@ -1047,6 +1048,13 @@ function normalizeAnim(a) {
 
 /* ---------- rig spec (for the model) ---------- */
 function dirWord(dx, dy) { const a = (Math.atan2(dy, dx) / D2R + 360) % 360; return ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right'][Math.round(a / 45) % 8]; }
+// Which rotation lifts a piece's free end upward? Clockwise (positive) raises a piece that points left.
+function liftSign(p) {
+  const t = tipOf(p), dx = t[0] - p.pivot[0], dy = t[1] - p.pivot[1], L = Math.hypot(dx, dy) || 1;
+  if (!p.parent || Math.abs(dx) / L < 0.25) return 0; // root, or points straight up/down: no clear lift side
+  return dx < 0 ? 1 : -1;
+}
+function liftWord(p) { const s = liftSign(p); return s ? `to lift it use ${s > 0 ? 'positive' : 'negative'} angles` : (p.parent && tipOf(p)[1] < p.pivot[1] ? 'points up: ± tilts it' : ''); }
 function rigSpec() {
   const P = S.P; if (!P) return '';
   const pl = P.placement, parts = topo(P.rig.parts), kids = {};
@@ -1061,8 +1069,8 @@ function rigSpec() {
     '', 'PIECES (indent = child of the line above; z: higher draws in front)',
   ];
   const walk = (p, d) => {
-    const tip = tipOf(p), len = Math.round(Math.hypot(tip[0] - p.pivot[0], tip[1] - p.pivot[1]));
-    lines.push(`${'  '.repeat(d)}- ${p.id}${p.parent ? '' : ' [root]'} "${p.name}" z=${p.z ?? 0} pivot=(${p.pivot.map(Math.round)}) range=${p.min ?? -180}..${p.max ?? 180} extends ${dirWord(tip[0] - p.pivot[0], tip[1] - p.pivot[1])} ${len}px from pivot${p.notes ? ' | ' + p.notes : ''}`);
+    const tip = tipOf(p), len = Math.round(Math.hypot(tip[0] - p.pivot[0], tip[1] - p.pivot[1])), lift = liftWord(p);
+    lines.push(`${'  '.repeat(d)}- ${p.id}${p.parent ? '' : ' [root]'} "${p.name}" z=${p.z ?? 0} pivot=(${p.pivot.map(Math.round)}) range=${p.min ?? -180}..${p.max ?? 180} extends ${dirWord(tip[0] - p.pivot[0], tip[1] - p.pivot[1])} ${len}px from pivot${lift ? '; ' + lift : ''}${p.notes ? ' | ' + p.notes : ''}`);
     (kids[p.id] || []).forEach(k => walk(k, d + 1));
   };
   parts.filter(p => !p.parent).forEach(p => walk(p, 0));
@@ -1306,8 +1314,9 @@ const ANALYZE_PROMPT = (w, h) => `You are rigging a 2D cut-out puppet from the a
 Decide which pieces can be cut out and moved as rigid pieces on joints: head, upper arms, forearms/hands, thighs, shins/feet, tail, wings, ears, hair, held props. Only include a piece when enough of it is visible; join small segments (e.g. forearm+hand). The main body is the root and keeps everything not cut out.
 For each piece:
 - id: unique snake_case; name: short label; parent: id of the piece it hangs from (null for the single root)
-- polygon: 6-18 [x,y] points tracing the piece's outline closely, without grabbing pixels of the body around it; for the root trace the whole character
-- pivot: [x,y] at the centre of the joint where it attaches to its parent (for the root: the hips)
+- polygon: 6-18 [x,y] points tracing the piece's outline closely, without grabbing pixels of the body around it; for the root trace the whole character. A limb's outline includes everything that should swing with it: fur, feathers or fabric hanging under it, and the whole hand, paw or claws. It stops short of clothing or accessories that sit on the torso (scarf, tie, necklace, straps), which stay with the body
+- for limbs in an A-pose or T-pose, split at the visible elbow/knee when there is one; otherwise keep the whole limb as one piece
+- pivot: [x,y] at the centre of the joint where it attaches to its parent (for the root: the hips). A shoulder or hip pivot sits just inside the body's outline, where the limb's top meets the torso, not out on the limb
 - z: draw order (root 0, pieces in front positive, pieces behind the body negative, e.g. the far arm -1)
 - min, max: comfortable rotation limits in degrees from the drawn pose (positive = clockwise on screen)
 - notes: a short phrase on what it is and how it moves
@@ -1339,11 +1348,87 @@ async function analyze() {
     if (j.environment) P.environment = { title: j.environment.title || '', description: j.environment.description || '', prompt: j.environment.prompt || '' };
     if (j.background && typeof j.background.plain === 'boolean') { P.bgRemoval.on = j.background.plain; $('#bgOn').checked = P.bgRemoval.on; S.alpha = computeAlpha(S.img, P.bgRemoval); }
     buildRig(); renderParts(); renderEnv(); fillProfileForm(); renderProfileSel(); draw(); saveSoon();
-    status('#rigStatus', `Rigged ${parts.length} pieces. Drag them on the stage, or Edit shapes to fix any cut. Environment written in Backgrounds.`);
+    status('#rigStatus', `Rigged ${parts.length} pieces. Environment written in Backgrounds.`);
+    S.busy = false; await checkCuts(true);
   } catch (e) { status('#rigStatus', e.message || String(e), true); }
   finally { S.busy = false; $('#analyzeBtn').disabled = false; }
 }
 $('#analyzeBtn').addEventListener('click', analyze);
+
+// Test poses for the self-check: lift every limb, swing them the other way, bend every child joint.
+function testPoses() {
+  const parts = S.P.rig.parts, rng = p => Math.min(Math.abs(p.max ?? 90), Math.abs(p.min ?? -90), 120);
+  const lift = {}, drop = {}, bend = {};
+  for (const p of parts) {
+    const sg = liftSign(p); if (!sg) continue;
+    const rootChild = parts.find(q => q.id === p.parent && !q.parent);
+    if (rootChild) { lift[p.id] = sg * Math.min(110, rng(p)); drop[p.id] = -sg * Math.min(45, rng(p)); }
+    else bend[p.id] = sg * Math.min(70, rng(p));
+  }
+  for (const p of parts) if (p.parent && !liftSign(p) && tipOf(p)[1] < p.pivot[1]) bend[p.id] = Math.min(25, rng(p));
+  return [{ label: 'A: rest, coloured outlines = pieces', pose: {}, outline: true }, { label: 'B: limbs lifted', pose: lift }, { label: 'C: limbs swung down/in', pose: drop }, { label: 'D: lower joints bent, head tilted', pose: { ...lift, ...bend } }];
+}
+const PIECE_COLORS = ['#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4', '#42d4f4', '#f032e6', '#9a6324', '#000075', '#808000', '#469990', '#dcbeff'];
+function renderPoseSheet() {
+  const T = 560, sheet = document.createElement('canvas'); sheet.width = T * 2; sheet.height = T * 2; const g = sheet.getContext('2d');
+  const img = S.P.image, order = drawOrder(), poses = testPoses();
+  poses.forEach((ps, i) => {
+    const ox = (i % 2) * T, oy = ((i / 2) | 0) * T;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = i % 2 === ((i / 2) | 0) ? '#d9d6cf' : '#cfd6d9'; g.fillRect(ox, oy, T, T);
+    const k = (T * 0.8) / Math.max(img.w, img.h), M0 = new DOMMatrix().translate(ox + T / 2, oy + T * 0.52).scale(k).translate(-img.w / 2, -img.h / 2), mats = {};
+    for (const p of S.order) { const par = p.parent && mats[p.parent] ? mats[p.parent] : M0; mats[p.id] = par.translate(p.pivot[0], p.pivot[1]).rotate(ps.pose[p.id] || 0).translate(-p.pivot[0], -p.pivot[1]); }
+    for (const p of order) { const t = S.tex[p.id]; if (!t) continue; g.setTransform(mats[p.id]); g.drawImage(t.c, t.ox, t.oy); }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    if (ps.outline) S.order.forEach((p, j) => {
+      const col = PIECE_COLORS[j % PIECE_COLORS.length], m = mats[p.id]; g.beginPath();
+      for (let q = 0; q < p.polygon.length; q += 2) { const pt = m.transformPoint(new DOMPoint(p.polygon[q], p.polygon[q + 1])); g[q ? 'lineTo' : 'moveTo'](pt.x, pt.y); }
+      g.closePath(); g.lineWidth = 2.5; g.strokeStyle = col; g.stroke();
+      const pv = (p.parent && mats[p.parent] ? mats[p.parent] : M0).transformPoint(new DOMPoint(p.pivot[0], p.pivot[1]));
+      g.fillStyle = col; g.beginPath(); g.arc(pv.x, pv.y, 5, 0, 7); g.fill(); g.font = 'bold 13px sans-serif'; g.lineWidth = 3; g.strokeStyle = '#fff'; g.strokeText(p.id, pv.x + 7, pv.y - 6); g.fillText(p.id, pv.x + 7, pv.y - 6);
+    });
+    g.font = 'bold 18px sans-serif'; g.fillStyle = '#111'; g.fillText(ps.label, ox + 10, oy + 24);
+  });
+  return sheet;
+}
+const CHECK_PROMPT = rigJSON => `You are checking a 2D cut-out puppet rig. The attached sheet shows the character drawn from its pieces in four test poses:
+A: rest pose with each piece's outline in its own colour and its pivot as a dot labelled with the piece id;
+B: every limb lifted; C: every limb swung the other way; D: lower joints bent and the head tilted.
+Look for these faults, in order of importance:
+1. Clothing or accessories that belong on the torso (scarf ends, a tie, straps) moving with a limb in B, C or D: shrink that limb's outline so it no longer covers them.
+2. Scraps left behind: fur, paws, claws, fabric or colour that stays at the rest position when its limb moves, or a gap/hole where a limb was: grow the limb's outline to include them.
+3. A limb bending at the wrong place, or a joint that tears open: move that piece's pivot to the true joint centre (shoulders and hips just inside the torso edge).
+4. Pieces that overlap the face or cut through it.
+The current rig, coordinates on a 0-1000 grid over the character image (x right, y down):
+${rigJSON}
+Reply with only JSON: {"ok": true or false, "problems": ["short description", ...], "parts": [{"id": "...", "polygon": [[x,y],...], "pivot": [x,y]}]}.
+List in "parts" only the pieces you change, with their full new polygon and pivot. If the rig looks right, reply {"ok": true, "problems": [], "parts": []}.`;
+async function checkCuts(auto) {
+  const P = S.P; if (!P || !S.img || !S.order.length) return null;
+  if (!LLM.ready()) { if (!auto) status('#rigStatus', 'No model is set up. Open Model settings.', true); return null; }
+  const btn = $('#checkBtn'); btn.disabled = true; const before = $('#rigStatus').textContent;
+  status('#rigStatus', (auto ? before + '\n' : '') + `Checking the cuts with test poses (${LLM.label()})…`);
+  try {
+    const sheet = renderPoseSheet(), blob = await new Promise(r => sheet.toBlob(r, 'image/jpeg', 0.9));
+    const W = P.image.w / 1000, H = P.image.h / 1000, g = (x, y) => [Math.round(x / W), Math.round(y / H)];
+    const rigJSON = JSON.stringify(P.rig.parts.map(p => ({ id: p.id, parent: p.parent, polygon: Array.from({ length: p.polygon.length / 2 }, (_, i) => g(p.polygon[i * 2], p.polygon[i * 2 + 1])), pivot: g(...p.pivot) })));
+    const j = parseJSON(await LLM.ask({ system: 'You are a meticulous 2D rigging supervisor. Reply with JSON only.', turns: [{ role: 'user', content: CHECK_PROMPT(rigJSON) }], images: [blob] }));
+    if (!j) throw new Error('The model did not return a usable check.');
+    let changed = 0;
+    for (const c of j.parts || []) {
+      const p = P.rig.parts.find(q => q.id === c.id); if (!p) continue;
+      const poly = (Array.isArray(c.polygon?.[0]) ? c.polygon.flat() : c.polygon || []).map((v, i) => Math.round(clamp(+v || 0, 0, 1000) * (i % 2 ? H : W)));
+      if (poly.length >= 6) p.polygon = poly;
+      if (Array.isArray(c.pivot) && c.pivot.length === 2) p.pivot = [Math.round(clamp(+c.pivot[0], 0, 1000) * W), Math.round(clamp(+c.pivot[1], 0, 1000) * H)];
+      changed++;
+    }
+    if (changed) { buildRig(); renderParts(); draw(); saveSoon(); }
+    const probs = (j.problems || []).map(String).filter(Boolean);
+    status('#rigStatus', (auto ? before + '\n' : '') + (changed ? `Self-check fixed ${changed} piece${changed > 1 ? 's' : ''}: ${probs.join('; ') || 'outline and pivot adjustments'}. Press Check cuts again to re-check.` : 'Self-check: the cuts look right in all test poses.'));
+    return { changed, problems: probs };
+  } catch (e) { status('#rigStatus', (auto ? before + '\n' : '') + 'Self-check could not run: ' + (e.message || e), true); return null; }
+  finally { btn.disabled = false; }
+}
+$('#checkBtn').addEventListener('click', () => checkCuts(false));
 $('#templateBtn').addEventListener('click', () => { if (!S.P || !S.img) return; S.P.kit = false; S.P.rig.parts = templateRig(S.img.width, S.img.height, S.alpha); S.pose = {}; S.P.pose = {}; buildRig(); renderParts(); draw(); saveSoon(); });
 $('#editBtn').addEventListener('click', () => { S.edit = !S.edit; stopAnim(); $('#editBtn').classList.toggle('on', S.edit); $('#editHint').hidden = !S.edit; if (S.edit && !S.sel) S.sel = rootPart()?.id; draw(); });
 $('#jointsBtn').addEventListener('click', () => { S.joints = !S.joints; $('#jointsBtn').classList.toggle('on', S.joints); draw(); });
@@ -1362,6 +1447,7 @@ $('#bgTol').addEventListener('change', () => { if (!S.P) return; S.P.bgRemoval.t
 
 /* ---------- director chat ---------- */
 const DIRECTOR = spec => `You are the director inside Animation Studio, a 2D cut-out puppet theatre. You animate one character by rotating its rigged pieces around their joints and moving it on the stage. Stay inside every piece's range; if the user asks for something the rig cannot do, say so and offer the closest thing it can do.
+Motion size: subtle moves (breathing, idle, listening) use 5-15% of a piece's range; ordinary gestures 30-50%; dancing, cheering, waving and other expressive moves 60-90% of the range, so they read clearly from across a room. Each limb line says which sign lifts it; use that sign to raise arms, legs, wings or tails. Move the body or root a little on the beat as well (hips sway, a small bounce) so the whole figure dances, not just the limbs.
 
 ${spec}
 
@@ -1702,6 +1788,7 @@ You do not draw it. You write the plan: an image model paints every piece as its
 Rules:
 - Rest pose: standing, front or three-quarter view, arms (or front legs) hanging slightly away from the body, legs straight down.
 - Pieces: a root body/torso drawn WITHOUT head or limbs, then head, and for each limb an upper and a lower piece (hand/paw merged into the lower arm, foot into the lower leg), plus tail, ears, wings or a prop only if they should move on their own. 6-12 pieces.
+- Accessories and clothing must sit entirely on one piece: a scarf, tie or necklace stays on the chest inside the torso outline, a hat on the head, a bracelet on a forearm. Avoid capes, long loose hair, wide sleeves or anything that drapes across a joint, unless it is its own piece.
 - Every piece ends in a rounded joint end that reaches about 15% past its pivot into the parent, so the overlap hides the seam at any angle.
 - Canvas: choose W and H (e.g. 800x1000), y down. box = [x,y,w,h] where the piece's picture goes; pivot = [x,y] joint centre, inside both this piece's box and its parent's box. Root pivot at the hips.
 - z: body 0; head and near limbs positive; far limbs negative.

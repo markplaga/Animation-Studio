@@ -4,6 +4,10 @@ Hand it a picture of a character. It cuts the picture into overlapping, jointed 
 
 Everything is one file: `index.html`.
 
+## How it works, end to end
+
+[docs/pipeline.md](docs/pipeline.md) defines every automatic step: design rules (A-pose, accessories on one piece), painting, cut-out, rigging rules, the self-check with test poses, the skeleton description (including which sign lifts each limb), and the Director's motion rules.
+
 ## Two ways in
 
 - **New from image:** bring your own picture; the model finds the pieces and joints in it.
