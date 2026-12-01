@@ -494,7 +494,7 @@ function computeAlpha(c, bgr) {
   for (let x = 0; x < w; x++) edge.push(x, (h - 1) * w + x);
   for (let y = 0; y < h; y++) edge.push(y * w, y * w + w - 1);
   for (const i of edge) { border++; if (data[i * 4 + 3] < 200) transparentBorder++; }
-  if (transparentBorder / border > 0.3 || !bgr.on) { for (let i = 0; i < w * h; i++) A[i] = data[i * 4 + 3]; return A; }
+  if (transparentBorder / border > 0.3 || !bgr.on) { for (let i = 0; i < w * h; i++) { const v = data[i * 4 + 3]; A[i] = v < 24 ? 0 : v; } return A; } // drop faint haze some generators leave
   const ch = k => edge.map(i => data[i * 4 + k]).sort((a, b) => a - b)[edge.length >> 1];
   const bg = [ch(0), ch(1), ch(2)], tol2 = bgr.tol * bgr.tol * 3;
   // Region growing from the border. On a saturated backdrop (green or magenta screen) a pixel
@@ -671,7 +671,7 @@ function buildRig() {
         if (hole[j]) continue; known[k] = 1;
         if (own[j]) { const a = A[j] / 255; buf[k * 4] = src[j * 4] * a; buf[k * 4 + 1] = src[j * 4 + 1] * a; buf[k * 4 + 2] = src[j * 4 + 2] * a; buf[k * 4 + 3] = a; }
       }
-      const f = pushPull(buf, rw, rh, known);
+      const f = pushPull(buf, rw, rh, known), maxFill = Math.max(6, Math.max(w, h) * 0.03);
       // nearest opaque own pixel for every hole pixel (multi-source BFS), to mirror real texture into the gap
       const seed = new Int32Array(rw * rh).fill(-1), q = new Int32Array(rw * rh); let qh = 0, qt = 0;
       for (let k = 0; k < rw * rh; k++) { const j = ((k / rw) | 0) + by0, jj = j * w + (k % rw) + bx0; if (own[jj] && A[jj] > 200) { seed[k] = k; q[qt++] = k; } }
@@ -679,8 +679,10 @@ function buildRig() {
       for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
         const j = (y + by0) * w + x + bx0, k = y * rw + x; if (!hole[j]) continue;
         const a = f[k * 4 + 3]; const aa = clamp((a - 0.72) / 0.12, 0, 1); if (aa <= 0) continue;
-        let r = f[k * 4] / a, g = f[k * 4 + 1] / a, bl = f[k * 4 + 2] / a;
         const sk = seed[k];
+        // fill only a short way out from the body's real edge: covers joint seams without growing flaps
+        if (sk >= 0 && Math.hypot(x - sk % rw, y - ((sk / rw) | 0)) > maxFill) continue;
+        let r = f[k * 4] / a, g = f[k * 4 + 1] / a, bl = f[k * 4 + 2] / a;
         if (sk >= 0) {
           const sx = sk % rw, sy = (sk / rw) | 0, mx = clamp(2 * sx - x, 0, rw - 1), my = clamp(2 * sy - y, 0, rh - 1);
           const mj = (my + by0) * w + mx + bx0, src2 = own[mj] && A[mj] > 200 ? mj : (sy + by0) * w + sx + bx0;
