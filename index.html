@@ -90,6 +90,14 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
 .hint{font-size:13px;color:var(--dim);margin:6px 0}
 .hint a,.howto a,.keylink{color:var(--joint)}
 .keylink{font-size:13px;font-weight:600;white-space:nowrap}
+.getkey{font-weight:600;color:var(--joint);white-space:nowrap;padding:7px 4px}
+.keybox{border:1px solid var(--joint);border-radius:10px;padding:10px 12px;margin:10px 0;background:var(--bg);font-size:14px}
+.keybox ol{margin:6px 0 8px;padding-left:20px}
+.keybox li{margin:3px 0}
+.keybox a{color:var(--joint);font-weight:600}
+.keymsg{text-align:left;color:var(--ink)!important;background:var(--bg)!important;border:1px solid var(--joint);border-radius:10px;padding:10px!important;line-height:1.7}
+.keymsg a{color:var(--joint);font-weight:600}
+.linkbtn{background:none;border:0;padding:0;min-height:0;color:var(--joint);font-weight:600;text-decoration:underline;cursor:pointer}
 .howto{margin:8px 0;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--bg)}
 .howto summary{cursor:pointer;font-weight:600;font-size:13px}
 .howto ol{margin:8px 0;padding-left:20px}
@@ -121,6 +129,7 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
   <input type="file" id="fileIn" accept="image/*" hidden>
   <span class="grow"></span>
   <span class="small" id="llmBadge"></span>
+  <a class="getkey" href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Get a Claude API key ↗</a>
   <button id="settingsBtn">Model settings</button>
 </header>
 
@@ -260,6 +269,16 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
   <div class="sheet" role="dialog" aria-labelledby="setTitle">
     <h2 id="setTitle" style="font-size:20px">Model settings</h2>
     <p class="hint">Which large language model reads the image, writes environments and directs the puppet. Keys stay in this browser only. New here? <a href="https://animation-studio-1mnv.netlify.app/help.html" target="_blank" rel="noopener">Step-by-step guide to getting your keys ↗</a></p>
+    <div class="keybox">
+      <b>Need a Claude API key?</b>
+      <ol>
+        <li>Open <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com/settings/keys</a> and sign in (or create a free Claude Console account).</li>
+        <li>Add a little credit under <b>Settings → Billing</b> (about $5 is plenty).</li>
+        <li>Press <b>Create key</b>, name it "Animation Studio", and copy the key (starts with <code>sk-ant-</code>).</li>
+        <li>Below, set <b>Provider</b> to <b>Anthropic API</b>, paste the key, and press <b>Done</b>.</li>
+      </ol>
+      <a href="https://animation-studio-1mnv.netlify.app/help.html" target="_blank" rel="noopener">Full step-by-step guide ↗</a>
+    </div>
     <label for="provSel">Provider</label>
     <select id="provSel">
       <option value="claude">Claude in this artifact (your Claude account)</option>
@@ -1243,7 +1262,15 @@ Animation rules: t is seconds from 0 to duration; pose angles are degrees relati
 function renderChat() {
   const log = $('#log'); log.innerHTML = '';
   const chat = S.P?.chat || [];
-  if (!chat.length) addMsg('sys', LLM.ready() ? `Talking to ${LLM.label()}. Try “Give me ideas” or describe a motion.` : 'Set up a model in Model settings to direct the character.');
+  if (!chat.length) {
+    if (LLM.ready()) addMsg('sys', `Talking to ${LLM.label()}. Try “Give me ideas” or describe a motion.`);
+    else {
+      const d = document.createElement('div'); d.className = 'msg sys keymsg';
+      d.innerHTML = '<b>To direct the character, add a Claude API key.</b><br>1. <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Get your key at platform.claude.com/settings/keys ↗</a><br>2. Open <button type="button" class="linkbtn" data-open-settings>Model settings</button>, choose Anthropic API and paste it.<br><a href="https://animation-studio-1mnv.netlify.app/help.html" target="_blank" rel="noopener">Step-by-step guide ↗</a>';
+      d.querySelector('[data-open-settings]').addEventListener('click', () => $('#settingsBtn').click());
+      $('#log').append(d);
+    }
+  }
   chat.forEach(m => m.role === 'user' ? addMsg('user', m.content) : renderAiTurn(m.data || { reply: m.content }, false));
 }
 function addMsg(kind, text) { const d = document.createElement('div'); d.className = 'msg ' + kind; d.textContent = text; $('#log').append(d); $('#log').scrollTop = 1e9; return d; }
