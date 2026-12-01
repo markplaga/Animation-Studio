@@ -99,6 +99,8 @@ A GitHub login or token does not authenticate to Hugging Face, so the page never
 
 ## Running outside claude.ai
 
+**Live:** https://animation-studio-1mnv.netlify.app (Netlify; `netlify.toml` runs `scripts/build-site.sh`, which wraps `index.html` in a full HTML document into `dist/`).
+
 The page is a single static file with no build step. Open `index.html` directly in a browser, or serve it from any static host (GitHub Pages, Netlify, `python3 -m http.server`). Then, in *Model settings*:
 
 1. Pick **Anthropic API** or **OpenAI-compatible** and add a key (stored only in this browser).
