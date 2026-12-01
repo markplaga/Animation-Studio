@@ -98,3 +98,19 @@ Right-side pieces repeat these prompts mirrored ("…the paw turned toward the b
 > Cinematic wide establishing photograph of an old-growth Pacific Northwest forest clearing at golden hour, shot on a 28 mm lens from the chest height of a standing person. In the centre foreground, an open stretch of soft moss and pine needles forms a clear, level floor. Framing the left foreground, a fallen cedar log draped in ferns; in the mid-ground, towering Douglas firs with shafts of warm sunlight slanting from the front-left through drifting haze; far behind, blue misted ridgelines. A weathered wooden trail sign and a tin honey pail sit at the clearing's edge. Palette moss green, honey gold, bark brown, cool slate blue; rich natural grade, high dynamic range, crisp detail. No people, no animals, no text.
 
 (The honey pail and the trail sign hint at the character's life, which the recipe asks for.)
+
+## What the experiments showed (December 2026, Spicy / Krea 2 Turbo)
+
+About 25 renders at roughly 5 seconds each; the results are in `examples/lab/`.
+
+| Question | Finding | What the app does now |
+|---|---|---|
+| Pose for rigging | "Symmetrical A-pose, arms about 30° from the body with backdrop between arms and torso, legs apart" is followed reliably and gives clean shoulder and hip joints. | The model is told to ask for an A-pose for full characters. |
+| Backdrop | "…on a seamless green backdrop" still paints a floor, horizon line and shadow. **"Professionally masked cut-out of … composited onto a solid flat #00ff00 fill like a product-photo cut-out"** gives a flat, even backdrop with no floor. | The app adds that wording itself; the model is told not to describe backdrops. |
+| Backdrop colour | Grey blends into fur. Magenta keys away red clothing (the scarf vanished). Green is the safe default; blue for green characters. | `key` rules updated; magenta forbidden for red or pink characters. |
+| Parts kit vs one picture (photoreal) | Separately painted realistic pieces don't share proportions: the torso grew small arms, the upper arms grew paws, and the lower legs turned sideways. One A-pose picture, auto-rigged, is consistent and poses well. | "One picture, then auto-rig" is the default; the parts kit is recommended for flat and storybook looks. |
+| Cut-out | Matching by distance to a single average colour fails on lit gradients; matching by hue holds. Spill removal must stay at the edges or it tints the whole character. | Hue-based keying, edge-only despill, speck removal. |
+| Approximate outlines | Claw tips outside an outline stayed behind as floating scraps when the limb moved. | Scraps cut off from the body are handed to the piece they touch. |
+| Gap fill | A smooth fill reads as a smear on fur. | Mirrored-texture fill: the fill keeps its average tone but takes fur detail from across the edge. |
+| Studio character on a scene | Studio light looks pasted on. | "Blend into background": a contact shadow plus a light match to the scene's colour (Profile tab, on by default). |
+| Environments | The recipe holds across 16:9 and phone portrait, interiors and exteriors, and the photo and storybook looks; it invents story props (honey jars, a fishing float). | No change needed. |

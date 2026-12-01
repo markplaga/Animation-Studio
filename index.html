@@ -184,6 +184,7 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
         <div><label for="pRot">Rotation°</label><input type="number" id="pRot" step="1"></div>
       </div>
       <label class="row" style="color:var(--ink)"><input type="checkbox" id="pFlip"> Mirror horizontally</label>
+      <label class="row" style="color:var(--ink)"><input type="checkbox" id="pBlend"> Blend into background (contact shadow and light match)</label>
       <div class="row" style="margin-top:10px">
         <button id="exportBtn">Export profile JSON</button>
         <button id="copySpecBtn">Copy rig spec</button>
@@ -241,8 +242,8 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
       <div><label for="cStyle">Extra style notes (optional)</label><input type="text" id="cStyle" placeholder="golden hour, muted greens"></div>
     </div>
     <label>Method</label>
-    <label class="row" style="color:var(--ink);margin:4px 0"><input type="radio" name="cMode" value="kit" checked> Parts kit: every piece painted on its own, exact pivots, full overlap at the joints</label>
-    <label class="row" style="color:var(--ink);margin:4px 0"><input type="radio" name="cMode" value="single"> One picture, then auto-rig: most consistent look, rig found by image analysis</label>
+    <label class="row" style="color:var(--ink);margin:4px 0"><input type="radio" name="cMode" value="kit"> Parts kit: every piece painted on its own, exact pivots. Best for flat or storybook looks; realistic pieces drift apart in proportion.</label>
+    <label class="row" style="color:var(--ink);margin:4px 0"><input type="radio" name="cMode" value="single" checked> One picture in an A-pose, then auto-rig: one consistent character. Best for realistic looks (recommended).</label>
     <div class="status" id="cLog"></div>
     <div class="row" style="margin-top:14px"><span class="grow"></span><button id="cClose">Close</button><button id="cGo" class="primary">Create</button></div>
   </div>
@@ -427,7 +428,7 @@ function computeAlpha(c, bgr) {
   // lighting gradients but stops at fur and skin. On a neutral backdrop it must stay close.
   const d2 = (i, c) => { const r = data[i * 4] - c[0], g = data[i * 4 + 1] - c[1], b = data[i * 4 + 2] - c[2]; return r * r + g * g + b * b; };
   const bgGray = (bg[0] + bg[1] + bg[2]) / 3, cb = [bg[0] - bgGray, bg[1] - bgGray, bg[2] - bgGray], cn2 = cb[0] ** 2 + cb[1] ** 2 + cb[2] ** 2;
-  const saturated = Math.sqrt(cn2) > 28;
+  const saturated = Math.sqrt(cn2) > 55;
   const keyness = i => { const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2], m = (r + g + b) / 3; return ((r - m) * cb[0] + (g - m) * cb[1] + (b - m) * cb[2]) / cn2; };
   const thr = 0.62 - bgr.tol / 300;
   const joins = j => d2(j, bg) <= tol2 || (saturated && keyness(j) > thr);
@@ -439,10 +440,23 @@ function computeAlpha(c, bgr) {
     const n = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1];
     for (const j of n) if (j >= 0 && A[j] && joins(j)) { A[j] = 0; q[qt++] = j; }
   }
+  {
+    // drop specks: keep only connected pieces at least 3% the size of the largest
+    const lab = new Int32Array(w * h), sizes = [0], st = new Int32Array(w * h);
+    for (let i = 0; i < w * h; i++) { if (!A[i] || lab[i]) continue; const id = sizes.length; let sp = 0, n = 0; st[sp++] = i; lab[i] = id;
+      while (sp) { const k = st[--sp], x = k % w; n++; for (const j of [x > 0 ? k - 1 : -1, x < w - 1 ? k + 1 : -1, k - w, k + w]) if (j >= 0 && j < w * h && A[j] && !lab[j]) { lab[j] = id; st[sp++] = j; } }
+      sizes.push(n); }
+    const big = Math.max(...sizes); for (let i = 0; i < w * h; i++) if (A[i] && sizes[lab[i]] < big * 0.03) A[i] = 0;
+  }
   if (saturated) {
     // despill: strip the backdrop's colour cast from kept pixels near it
     const img = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h), D = img.data;
-    for (let i = 0; i < w * h; i++) { if (!A[i]) continue; const k = keyness(i); if (k <= 0) continue; const f = Math.min(k, 1); for (let ch = 0; ch < 3; ch++) D[i * 4 + ch] = clamp(D[i * 4 + ch] - cb[ch] * f, 0, 255); }
+    // only within a few pixels of the removed backdrop, so the subject's own colours stay true
+    const dist = new Uint8Array(w * h).fill(255), dq = new Int32Array(w * h); let h0 = 0, t0 = 0;
+    for (let i = 0; i < w * h; i++) if (!A[i]) { dist[i] = 0; dq[t0++] = i; }
+    while (h0 < t0) { const i = dq[h0++], x = i % w, d = dist[i] + 1; if (d > 4) continue;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < w * h && dist[j] > d) { dist[j] = d; dq[t0++] = j; } }
+    for (let i = 0; i < w * h; i++) { if (!A[i] || dist[i] > 4) continue; const k = keyness(i); if (k <= 0) continue; const f = Math.min(k, 1) * (1 - (dist[i] - 1) / 4); for (let ch = 0; ch < 3; ch++) D[i * 4 + ch] = clamp(D[i * 4 + ch] - cb[ch] * f, 0, 255); }
     c.getContext('2d').putImageData(img, 0, 0);
   }
   const B = new Uint8ClampedArray(A);
@@ -539,6 +553,22 @@ function buildRig() {
     const m = polyMask(p.polygon, w, h), pi = idx[p.id];
     for (let i = 0; i < w * h; i++) if (m[i] && A[i] > 8) label[i] = pi;
   }
+  // Leftovers: scraps of the root cut off from its main mass belong to the piece they touch
+  // (e.g. claw tips just outside an arm outline). Repeat so chains of scraps resolve.
+  {
+    const ri = idx[root.id], comp = new Int32Array(w * h).fill(-1), sizes = [], st = new Int32Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      if (label[i] !== ri || comp[i] >= 0) continue; const c = sizes.length; let sp = 0, n = 0; st[sp++] = i; comp[i] = c;
+      while (sp) { const k = st[--sp], x = k % w; n++; for (const j of [x > 0 ? k - 1 : -1, x < w - 1 ? k + 1 : -1, k - w, k + w]) if (j >= 0 && j < w * h && label[j] === ri && comp[j] < 0) { comp[j] = c; st[sp++] = j; } }
+      sizes.push(n);
+    }
+    const main = sizes.indexOf(Math.max(...sizes));
+    const votes = sizes.map(() => ({}));
+    for (let i = 0; i < w * h; i++) { const c = comp[i]; if (c < 0 || c === main) continue; const x = i % w;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < w * h && label[j] >= 0 && label[j] !== ri) votes[c][label[j]] = (votes[c][label[j]] || 0) + 1; }
+    const to = votes.map(v => { const e = Object.entries(v).sort((a, b) => b[1] - a[1])[0]; return e ? +e[0] : -1; });
+    for (let i = 0; i < w * h; i++) { const c = comp[i]; if (c >= 0 && c !== main && to[c] >= 0) label[i] = to[c]; }
+  }
   const kids = parts.map(() => []);
   parts.forEach((p, i) => { if (p.parent && idx[p.parent] != null) kids[idx[p.parent]].push(i); });
   const subtree = i => { const s = [i]; for (let k = 0; k < s.length; k++) s.push(...kids[s[k]]); return new Set(s); };
@@ -568,10 +598,22 @@ function buildRig() {
         if (own[j]) { const a = A[j] / 255; buf[k * 4] = src[j * 4] * a; buf[k * 4 + 1] = src[j * 4 + 1] * a; buf[k * 4 + 2] = src[j * 4 + 2] * a; buf[k * 4 + 3] = a; }
       }
       const f = pushPull(buf, rw, rh, known);
+      // nearest opaque own pixel for every hole pixel (multi-source BFS), to mirror real texture into the gap
+      const seed = new Int32Array(rw * rh).fill(-1), q = new Int32Array(rw * rh); let qh = 0, qt = 0;
+      for (let k = 0; k < rw * rh; k++) { const j = ((k / rw) | 0) + by0, jj = j * w + (k % rw) + bx0; if (own[jj] && A[jj] > 200) { seed[k] = k; q[qt++] = k; } }
+      while (qh < qt) { const k = q[qh++], x = k % rw; for (const n of [x > 0 ? k - 1 : -1, x < rw - 1 ? k + 1 : -1, k - rw, k + rw]) if (n >= 0 && n < rw * rh && seed[n] < 0) { seed[n] = seed[k]; q[qt++] = n; } }
       for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
         const j = (y + by0) * w + x + bx0, k = y * rw + x; if (!hole[j]) continue;
-        const a = f[k * 4 + 3]; const aa = clamp((a - 0.7) / 0.12, 0, 1); if (aa <= 0) continue;
-        out[j * 4] = f[k * 4] / a; out[j * 4 + 1] = f[k * 4 + 1] / a; out[j * 4 + 2] = f[k * 4 + 2] / a; out[j * 4 + 3] = aa * 255;
+        const a = f[k * 4 + 3]; const aa = clamp((a - 0.72) / 0.12, 0, 1); if (aa <= 0) continue;
+        let r = f[k * 4] / a, g = f[k * 4 + 1] / a, bl = f[k * 4 + 2] / a;
+        const sk = seed[k];
+        if (sk >= 0) {
+          const sx = sk % rw, sy = (sk / rw) | 0, mx = clamp(2 * sx - x, 0, rw - 1), my = clamp(2 * sy - y, 0, rh - 1);
+          const mj = (my + by0) * w + mx + bx0, src2 = own[mj] && A[mj] > 200 ? mj : (sy + by0) * w + sx + bx0;
+          // keep the smooth fill's average tone, take the detail from the mirrored fur
+          const t = 0.75; r = r * (1 - t) + src[src2 * 4] * t; g = g * (1 - t) + src[src2 * 4 + 1] * t; bl = bl * (1 - t) + src[src2 * 4 + 2] * t;
+        }
+        out[j * 4] = r; out[j * 4 + 1] = g; out[j * 4 + 2] = bl; out[j * 4 + 3] = aa * 255;
       }
     }
     for (let j = 0; j < w * h; j++) if (own[j]) { out[j * 4] = src[j * 4]; out[j * 4 + 1] = src[j * 4 + 1]; out[j * 4 + 2] = src[j * 4 + 2]; out[j * 4 + 3] = A[j]; }
@@ -703,14 +745,37 @@ function draw() {
   drawBackground();
   if (!S.P || !S.img || !S.order.length) return;
   const M0 = computeMats(S.edit);
-  const dm = new DOMMatrix([DPR, 0, 0, DPR, 0, 0]);
+  const dm = new DOMMatrix([DPR, 0, 0, DPR, 0, 0]), blend = S.bgImg && S.P.blend !== false && !S.edit;
+  const L = blend ? (S.layer ||= document.createElement('canvas')) : null, lc = L ? L.getContext('2d') : ctx;
+  if (L) { if (L.width !== cv.width || L.height !== cv.height) { L.width = cv.width; L.height = cv.height; } lc.setTransform(1, 0, 0, 1, 0, 0); lc.clearRect(0, 0, L.width, L.height); }
+  if (blend) drawContactShadow(M0);
   for (const p of drawOrder()) {
     const t = S.tex[p.id]; if (!t) continue;
-    ctx.setTransform(dm.multiply(S.mats[p.id])); ctx.drawImage(t.c, t.ox, t.oy);
+    lc.setTransform(dm.multiply(S.mats[p.id])); lc.drawImage(t.c, t.ox, t.oy);
+  }
+  if (L) {
+    // light match: multiply by a pale version of the scene's average colour, then keep only the character's pixels
+    const [r, g, b] = S.bgTint || [200, 200, 200], mx = Math.max(r, g, b, 1), k = 0.28;
+    const tint = [r, g, b].map(v => Math.round(255 * (1 - k) + (v / mx) * 255 * k));
+    const shade = clamp((r * .3 + g * .59 + b * .11) / 150, 0.82, 1);
+    const T = (S.layer2 ||= document.createElement('canvas')); T.width = L.width; T.height = L.height; const tc = T.getContext('2d');
+    tc.drawImage(L, 0, 0); tc.globalCompositeOperation = 'multiply'; tc.fillStyle = `rgb(${tint.map(v => Math.round(v * shade)).join(',')})`; tc.fillRect(0, 0, T.width, T.height);
+    tc.globalCompositeOperation = 'destination-in'; tc.drawImage(L, 0, 0); tc.globalCompositeOperation = 'source-over';
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(T, 0, 0);
   }
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   if (S.edit) drawEditOverlay(); else if (S.joints) drawJoints(M0);
   $('#hud').textContent = S.edit ? 'Editing shapes' : S.anim ? `${S.anim.title}` : 'Drag pieces to pose';
+}
+function drawContactShadow(M0) {
+  const r = rootPart(), t = r && S.tex[r.id]; if (!t) return;
+  let maxY = 0, minX = 1e9, maxX = -1e9;
+  for (const p of S.order) { const tx = S.tex[p.id]; if (!tx) continue; const m = S.mats[p.id];
+    for (const [x, y] of [[tx.ox, tx.oy], [tx.ox + tx.c.width, tx.oy], [tx.ox, tx.oy + tx.c.height], [tx.ox + tx.c.width, tx.oy + tx.c.height]]) { const q = m.transformPoint(new DOMPoint(x, y)); maxY = Math.max(maxY, q.y); minX = Math.min(minX, q.x); maxX = Math.max(maxX, q.x); } }
+  const cx = (minX + maxX) / 2, rw = (maxX - minX) * 0.42, rh = Math.max(4, rw * 0.13), y = maxY - rh * 0.6;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.save(); ctx.translate(cx, y); ctx.scale(1, rh / rw);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rw); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(.55, 'rgba(0,0,0,.25)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rw, 0, 7); ctx.fill(); ctx.restore();
 }
 function pivotWorld(p, M0) { const m = p.parent && S.mats[p.parent] ? S.mats[p.parent] : M0; return m.transformPoint(new DOMPoint(p.pivot[0], p.pivot[1])); }
 function drawJoints(M0) {
@@ -969,12 +1034,13 @@ async function openProfile(P, imgCanvas, preKit) {
 function fillProfileForm() {
   const P = S.P; if (!P) return;
   $('#pName').value = P.name; $('#pDesc').value = P.character?.description || ''; $('#pAspect').value = P.aspect;
-  $('#pX').value = P.placement.x; $('#pY').value = P.placement.y; $('#pH').value = P.placement.h; $('#pRot').value = P.placement.rot; $('#pFlip').checked = !!P.placement.flip;
+  $('#pBlend').checked = P.blend !== false; $('#pX').value = P.placement.x; $('#pY').value = P.placement.y; $('#pH').value = P.placement.h; $('#pRot').value = P.placement.rot; $('#pFlip').checked = !!P.placement.flip;
 }
 $('#pAspect').innerHTML = Object.entries(ASPECTS).map(([k, a]) => `<option value="${k}">${a.label}</option>`).join('');
-['pName', 'pDesc', 'pAspect', 'pX', 'pY', 'pH', 'pRot', 'pFlip'].forEach(id => $('#' + id).addEventListener('change', () => {
+['pName', 'pDesc', 'pAspect', 'pX', 'pY', 'pH', 'pRot', 'pFlip', 'pBlend'].forEach(id => $('#' + id).addEventListener('change', () => {
   const P = S.P; if (!P) return;
   P.name = $('#pName').value || 'Untitled'; (P.character ||= {}).description = $('#pDesc').value; P.aspect = $('#pAspect').value;
+  P.blend = $('#pBlend').checked;
   Object.assign(P.placement, { x: +$('#pX').value, y: +$('#pY').value, h: +$('#pH').value || .8, rot: +$('#pRot').value || 0, flip: $('#pFlip').checked });
   S.root = null; renderProfileSel(); fitStage(); draw(); saveSoon();
 }));
@@ -1249,9 +1315,14 @@ $('#bgFileIn').addEventListener('change', async e => {
   for (const f of e.target.files) { try { await addBackground(f, null, '', f.name.replace(/\.[^.]+$/, '')); status('#bgStatus', 'Imported ' + f.name); } catch (er) { status('#bgStatus', 'Import failed: ' + (er.message || er.code), true); } }
   e.target.value = '';
 });
+function avgColor(im) {
+  const c = document.createElement('canvas'); c.width = 24; c.height = 24; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, 24, 24);
+  const d = g.getImageData(0, 0, 24, 24).data; let r = 0, gg = 0, b = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; }
+  const n = d.length / 4; return [r / n, gg / n, b / n];
+}
 async function setBackground(id, quiet) {
   S.bgImg = null; S.bgId = id || null;
-  const b = S.backgrounds.find(x => x.id === id); if (b) { try { S.bgImg = await loadImg(await refURL(b.ref)); } catch { if (!quiet) status('#bgStatus', 'That background image could not be loaded.', true); } }
+  const b = S.backgrounds.find(x => x.id === id); if (b) { try { S.bgImg = await loadImg(await refURL(b.ref)); S.bgTint = avgColor(S.bgImg); } catch { if (!quiet) status('#bgStatus', 'That background image could not be loaded.', true); } }
   draw();
 }
 async function useBackground(id) {
@@ -1285,7 +1356,7 @@ const lookStyle = k => (LOOKS[k] || LOOKS.photo).style;
 const PROMPT_RECIPE = `Prompt recipe: write each image prompt as ONE rich paragraph of 70-130 words, in this order:
 1 shot type and medium; 2 the subject with identity details (species or type, age, build, distinctive features) and costume with real materials (hand-knitted chunky wool, scuffed oiled leather, brushed brass); 3 pose and orientation exactly as needed; 4 surface detail and wear (fur strand direction, frayed threads, dust, scratches); 5 lighting: key light from the front-left at 45 degrees (the same for every image of this character), its quality and colour temperature, fill and rim; 6 camera: lens, height, depth of field; 7 palette: 3-5 named colours and the grade; 8 mood and atmosphere; 9 constraints last (backdrop, what must not appear).
 Use concrete nouns and adjectives, never vague praise ("beautiful", "amazing", "masterpiece").`;
-const PIECE_RULES = `Character and piece prompts: studio cut-out isolation on a flat seamless chroma backdrop, soft even light with no cast shadow and no floor, the whole subject in frame with a margin, sharp focus throughout, 85-135mm long lens for a near-orthographic view so separately painted pieces line up.`;
+const PIECE_RULES = `Character and piece prompts: front view, square-on and symmetrical; for the full character a rig-friendly A-pose (arms held out diagonally about 30 degrees from the body with backdrop showing between arms and torso, legs apart with backdrop between them). Even light from the front-left, the whole subject in frame with a margin, sharp focus throughout, 85-135mm long lens for a near-orthographic view so separately painted pieces line up. Do not describe the backdrop in the prompt; the app adds it.`;
 const ENV_RULES = `Environment prompts: a wide establishing shot (24-35mm) with the camera at the chest height of a standing character, an open uncluttered stretch of ground in the centre foreground that reads as a floor, depth in three layers (framing foreground, mid-ground, distant background) with atmospheric perspective, the main light from the front-left to match the character, no people, animals, characters or text.`;
 
 /* ---------- create a character from a description ---------- */
@@ -1303,8 +1374,8 @@ Rules:
 ${PROMPT_RECIPE}
 ${PIECE_RULES}
 ${ENV_RULES}
-- key: a flat background colour that appears nowhere on the character (#00ff00 by default; #ff00ff for green characters).
-- fullPrompt: the whole character in the same rest pose on the key colour, by the recipe.
+- key: a flat background colour that appears nowhere on the character: #00ff00 by default; #0047ff (blue) if the character has green in it. Never magenta for characters with red or pink in them.
+- fullPrompt: the whole character in the A-pose, by the recipe (no backdrop words).
 Reply with only JSON:
 {"character":{"name":"","description":"","facing":"front","style":""},"style":"","key":"#00ff00","canvas":{"w":800,"h":1000},
  "parts":[{"id":"body","name":"Body","parent":null,"z":0,"box":[300,320,200,340],"pivot":[400,620],"min":-15,"max":15,"notes":"","prompt":""}],
@@ -1331,7 +1402,7 @@ function fitBox(box, pivot, cw, ch) {
 }
 async function genPiece(P, p) {
   const [gw, gh] = genSize(p.box[2], p.box[3]);
-  const prompt = `${p.prompt}. One separate piece only, isolated and centred, the whole piece in frame with a margin around it, near-orthographic long-lens view, soft even key light from the front-left, no cast shadow, no floor, flat seamless solid ${P.kitKey || '#00ff00'} backdrop, no text. ${P.kitStyle || ''}`;
+  const prompt = `Professionally masked cut-out of ${p.prompt}. One separate piece only, centred, the whole piece in frame with a margin around it, near-orthographic long-lens view, even key light from the front-left. ${P.kitStyle || ''}. Composited onto a solid flat ${P.kitKey || '#00ff00'} fill like a product-photo cut-out: one uniform colour edge to edge, no floor, no shadow, no horizon line, no vignette, no text.`;
   const r = await spicy(prompt, gw, gh); if (!r.blob) throw { message: 'Spicy returned a link this page cannot load: ' + r.url };
   const cut = maskPiece(await loadImg(URL.createObjectURL(r.blob)));
   p.box = fitBox(p.box, p.pivot, cut.width, cut.height); p.polygon = boxPoly(p.box);
@@ -1353,7 +1424,7 @@ async function createCharacter() {
     const name = plan.character?.name || desc.slice(0, 40);
     if (mode === 'single') {
       log.push('Painting the whole character…'); cLog(log);
-      const [gw, gh] = genSize(W, H, 1024), r = await spicy(`${plan.fullPrompt || desc}. Full body, rest pose, flat even solid ${plan.key || '#00ff00'} background, no shadow, no text. ${plan.style || style}`, gw, gh);
+      const [gw, gh] = genSize(W, H, 1024), r = await spicy(`Professionally masked cut-out of ${plan.fullPrompt || desc}. Full body. ${plan.style || style}. Composited onto a solid flat ${plan.key || '#00ff00'} fill like a product-photo cut-out: one uniform colour edge to edge, no floor, no shadow, no horizon line, no vignette, no text.`, gw, gh);
       if (!r.blob) throw new Error('Spicy returned a link this page cannot load: ' + r.url);
       $('#create').hidden = true; await importImage(new File([r.blob], name + '.png', { type: r.blob.type || 'image/png' })); return;
     }
@@ -1441,6 +1512,7 @@ async function boot() {
   const last = S.profiles.find(p => p.id === lsGet('as.last', '')) || S.profiles.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
   if (last) await openProfile(last); else { renderProfileSel(); renderChat(); renderBgs(); }
 }
+window.__studioTest = { computeAlpha, maskPiece, toCanvas, loadImg };
 boot();
 }
 </script>

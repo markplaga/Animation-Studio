@@ -1,0 +1,212 @@
+{
+ "character": {
+  "name": "Bruno",
+  "description": "An adult brown bear standing upright in a hand-knitted cranberry-red scarf",
+  "facing": "front",
+  "style": "photoreal"
+ },
+ "style": "Photorealistic, full-frame camera with a 105mm lens, physically accurate fur and wool, key light from the front-left at 45 degrees 5200K, soft fill, faint warm rim light; palette chestnut brown, umber, honey gold, cranberry red, charcoal; natural grade, high dynamic range",
+ "key": "#00ff00",
+ "canvas": {
+  "w": 800,
+  "h": 1000
+ },
+ "parts": [
+  {
+   "id": "body",
+   "name": "Body",
+   "parent": null,
+   "z": 0,
+   "box": [
+    255,
+    300,
+    290,
+    400
+   ],
+   "pivot": [
+    400,
+    640
+   ],
+   "min": -15,
+   "max": 15,
+   "prompt": "the torso of an adult brown bear seen from the front, upright, with no head, no arms and no legs: a barrel-shaped chest and belly with rounded, fur-covered shoulder, hip and neck ends, dense layered chestnut and umber fur with sun-bleached golden tips, lighter softer fur on the belly. A hand-knitted chunky cranberry-red wool scarf wraps the top of the chest, cable-knit texture, fringed ends hanging down the left side of the belly"
+  },
+  {
+   "id": "head",
+   "name": "Head",
+   "parent": "body",
+   "z": 3,
+   "box": [
+    270,
+    70,
+    260,
+    270
+   ],
+   "pivot": [
+    400,
+    320
+   ],
+   "min": -30,
+   "max": 30,
+   "prompt": "the head of an adult brown bear facing the camera, rounded alert ears, broad dished muzzle with a damp black nose, amber eyes with crisp catchlights, a gentle knowing expression, dense layered chestnut and umber fur with sun-bleached golden tips; the head ends just below the jaw in a short rounded neck stump, no chest, no shoulders, no scarf"
+  },
+  {
+   "id": "arm_l_up",
+   "name": "Upper arm (screen left)",
+   "parent": "body",
+   "z": 1,
+   "box": [
+    175,
+    330,
+    100,
+    190
+   ],
+   "pivot": [
+    240,
+    355
+   ],
+   "min": -160,
+   "max": 160,
+   "prompt": "the upper front leg of an adult brown bear, hanging straight down, a thick fur-covered limb segment with a domed rounded shoulder end at the top and a rounded elbow end at the bottom, dense layered chestnut and umber fur with sun-bleached golden tips, fur flowing downward, no paw"
+  },
+  {
+   "id": "arm_l_lo",
+   "name": "Forearm + paw (screen left)",
+   "parent": "arm_l_up",
+   "z": 2,
+   "box": [
+    170,
+    490,
+    110,
+    210
+   ],
+   "pivot": [
+    225,
+    505
+   ],
+   "min": -120,
+   "max": 120,
+   "prompt": "the forearm and front paw of an adult brown bear, hanging straight down with the paw at the bottom, five dark horn-coloured claws slightly curled, rounded furry elbow end at the top, dense layered chestnut and umber fur with sun-bleached golden tips, fur shorter and darker toward the wrist"
+  },
+  {
+   "id": "arm_r_up",
+   "name": "Upper arm (screen right)",
+   "parent": "body",
+   "z": 1,
+   "box": [
+    525,
+    330,
+    100,
+    190
+   ],
+   "pivot": [
+    560,
+    355
+   ],
+   "min": -160,
+   "max": 160,
+   "prompt": "the upper front leg of an adult brown bear, hanging straight down, a thick fur-covered limb segment with a domed rounded shoulder end at the top and a rounded elbow end at the bottom, dense layered chestnut and umber fur with sun-bleached golden tips, fur flowing downward, no paw"
+  },
+  {
+   "id": "arm_r_lo",
+   "name": "Forearm + paw (screen right)",
+   "parent": "arm_r_up",
+   "z": 2,
+   "box": [
+    520,
+    490,
+    110,
+    210
+   ],
+   "pivot": [
+    575,
+    505
+   ],
+   "min": -120,
+   "max": 120,
+   "prompt": "the forearm and front paw of an adult brown bear, hanging straight down with the paw at the bottom, five dark horn-coloured claws slightly curled, rounded furry elbow end at the top, dense layered chestnut and umber fur with sun-bleached golden tips, fur shorter and darker toward the wrist"
+  },
+  {
+   "id": "leg_l_up",
+   "name": "Thigh (screen left)",
+   "parent": "body",
+   "z": -1,
+   "box": [
+    285,
+    640,
+    110,
+    170
+   ],
+   "pivot": [
+    340,
+    660
+   ],
+   "min": -60,
+   "max": 60,
+   "prompt": "the thigh of an adult brown bear standing upright, a heavy muscular fur-covered limb segment pointing straight down, rounded hip end at the top, rounded knee end at the bottom, dense layered chestnut and umber fur with sun-bleached golden tips, no foot"
+  },
+  {
+   "id": "leg_l_lo",
+   "name": "Shin + foot (screen left)",
+   "parent": "leg_l_up",
+   "z": -1,
+   "box": [
+    265,
+    780,
+    130,
+    200
+   ],
+   "pivot": [
+    335,
+    795
+   ],
+   "min": -90,
+   "max": 90,
+   "prompt": "the lower hind leg and foot of an adult brown bear standing upright, shin pointing straight down, the broad flat foot at the bottom facing forward with five short dark claws, rounded furry knee end at the top, dense layered chestnut and umber fur with sun-bleached golden tips"
+  },
+  {
+   "id": "leg_r_up",
+   "name": "Thigh (screen right)",
+   "parent": "body",
+   "z": -1,
+   "box": [
+    405,
+    640,
+    110,
+    170
+   ],
+   "pivot": [
+    460,
+    660
+   ],
+   "min": -60,
+   "max": 60,
+   "prompt": "the thigh of an adult brown bear standing upright, a heavy muscular fur-covered limb segment pointing straight down, rounded hip end at the top, rounded knee end at the bottom, dense layered chestnut and umber fur with sun-bleached golden tips, no foot"
+  },
+  {
+   "id": "leg_r_lo",
+   "name": "Shin + foot (screen right)",
+   "parent": "leg_r_up",
+   "z": -1,
+   "box": [
+    405,
+    780,
+    130,
+    200
+   ],
+   "pivot": [
+    465,
+    795
+   ],
+   "min": -90,
+   "max": 90,
+   "prompt": "the lower hind leg and foot of an adult brown bear standing upright, shin pointing straight down, the broad flat foot at the bottom facing forward with five short dark claws, rounded furry knee end at the top, dense layered chestnut and umber fur with sun-bleached golden tips"
+  }
+ ],
+ "fullPrompt": "x",
+ "environment": {
+  "title": "Forest clearing",
+  "description": "Old-growth forest at golden hour.",
+  "prompt": "x"
+ }
+}
