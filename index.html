@@ -270,6 +270,19 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
       <label for="oaModel">Model (must accept images for analysis)</label><input type="text" id="oaModel">
       <p class="hint">Same hosting note as above.</p>
     </div>
+    <h2 style="font-size:17px;margin-top:18px">Image generator (Spicy)</h2>
+    <label for="imgSel">How to reach Spicy</label>
+    <select id="imgSel">
+      <option value="auto">Automatic (connector inside claude.ai, Hugging Face elsewhere)</option>
+      <option value="connector">Claude connector (Marks Image Creator)</option>
+      <option value="hf">Hugging Face directly (your token)</option>
+    </select>
+    <div id="hfFields">
+      <label for="hfSpace">Space</label><input type="text" id="hfSpace" autocomplete="off">
+      <label for="hfToken">Hugging Face access token</label><input type="password" id="hfToken" autocomplete="off" placeholder="hf_…">
+      <p class="hint">Spicy runs on Hugging Face ZeroGPU, so it uses your Hugging Face account's GPU quota. Create a read token at huggingface.co/settings/tokens and paste it here; it never leaves this browser except to Hugging Face. A GitHub login or token will not work for this. Works when the page is opened outside claude.ai.</p>
+      <div class="row"><button id="hfTest" type="button">Test with a small image</button><span class="small" id="hfTestOut"></span></div>
+    </div>
     <div class="row" style="margin-top:14px"><span class="grow"></span><button id="setClose" class="primary">Done</button></div>
   </div>
 </div>
@@ -1133,8 +1146,36 @@ $('#envBtn').addEventListener('click', async () => {
     S.P.environment = { title: j.title || '', description: j.description || '', prompt: j.prompt }; renderEnv(); saveSoon(); status('#bgStatus', 'Environment written. Render it when ready.');
   } catch (e) { status('#bgStatus', e.message, true); } finally { $('#envBtn').disabled = false; }
 });
+const IMG = Object.assign({ mode: 'auto', space: 'MarkTheArtist/Spicy-krea2', token: '' }, lsGet('as.img', {}));
+const imgRoute = () => IMG.mode === 'connector' ? 'connector' : IMG.mode === 'hf' ? 'hf' : (S.cap.mcp && !IMG.token ? 'connector' : 'hf');
+const imageReady = () => imgRoute() === 'connector' ? !!S.cap.mcp : !!IMG.space;
+let gradioClient = null, gradioKey = '';
+async function spicyHF(prompt, w, h) {
+  const key = IMG.space + '|' + IMG.token;
+  if (!gradioClient || gradioKey !== key) {
+    let mod; try { mod = await import('https://cdn.jsdelivr.net/npm/@gradio/client@2.7.2/+esm'); } catch { throw { message: 'Could not load the Gradio client library from cdn.jsdelivr.net.' }; }
+    try { gradioClient = await mod.Client.connect(IMG.space, IMG.token ? { token: IMG.token } : {}); gradioKey = key; }
+    catch (e) { gradioClient = null; throw { message: hfMsg(e, 'Could not connect to the Space ' + IMG.space) }; }
+  }
+  let r;
+  try { r = await gradioClient.predict('/generate_image', [prompt, w, h, -1, 8, 1, 'Euler', false, 'krea2_darkbrush.safetensors', 0.8, '', false, false, 512]); }
+  catch (e) { throw { message: hfMsg(e, 'Spicy failed') }; }
+  const f = Array.isArray(r?.data) ? r.data[0] : null, url = f?.url || (typeof f === 'string' ? f : null);
+  if (!url) throw { message: 'Spicy answered without an image.' };
+  const res = await fetch(url, IMG.token ? { headers: { Authorization: 'Bearer ' + IMG.token } } : {});
+  if (!res.ok) throw { message: 'Could not download the image (' + res.status + ').' };
+  return { blob: await res.blob() };
+}
+function hfMsg(e, fallback) {
+  const m = String(e?.message || e?.title || e || '');
+  if (/quota/i.test(m)) return 'Your Hugging Face GPU quota is used up for now' + (IMG.token ? '' : ' (no token set, so you get the small anonymous quota; add your token in Model settings)') + '. It refills over time; Hugging Face PRO raises it.';
+  if (/401|403|unauthor|invalid.*token/i.test(m)) return 'Hugging Face rejected the token. Check it in Model settings.';
+  if (/loading|still loading|sleep|starting/i.test(m)) return 'The Space is waking up or still loading its models. Try again in a few minutes.';
+  return fallback + (m ? ': ' + m.slice(0, 200) : '.');
+}
 let spicyTool = null;
 async function spicy(prompt, w, h) {
+  if (imgRoute() === 'hf') return spicyHF(prompt, w, h);
   const mcp = S.cap.mcp; if (!mcp) throw { code: 'no_mcp' };
   const names = spicyTool ? [spicyTool] : SPICY_TOOLS; let last;
   for (const tool of names) {
@@ -1150,7 +1191,7 @@ async function spicy(prompt, w, h) {
   throw last;
 }
 function spicyErr(e) {
-  return ({ no_mcp: 'Spicy can only be called when this page runs as a claude.ai artifact. Copy the prompt and render it elsewhere, then Import image.',
+  return ({ no_mcp: 'The Claude connector only works inside claude.ai. In Model settings choose Hugging Face directly and add your token.',
     server_not_connected: 'Add your "Marks Image Creator" connector in claude.ai Settings → Connectors, then try again.', needs_reauth: 'Reconnect Marks Image Creator in claude.ai Settings → Connectors.',
     not_in_manifest: 'Spicy was not allowed for this page. Allow the connector when asked, or use the artifact menu → Permissions.', approval_required: 'Approve the image creator when claude.ai asks, then press Render again.',
     selection_required: 'Choose which image connector to use in the prompt claude.ai shows.', server_unavailable: 'Spicy is not answering right now (the Space may be waking up). Try again in a minute.' })[e?.code] || (e?.message || 'Image generation failed.');
@@ -1261,7 +1302,7 @@ async function createCharacter() {
   const desc = $('#cDesc').value.trim(), style = $('#cStyle').value.trim(), mode = $$('input[name=cMode]').find(r => r.checked).value;
   if (!desc) return cLog(['Describe the character first.'], true);
   if (!LLM.ready()) return cLog(['No model is set up. Open Model settings.'], true);
-  if (!S.cap.mcp) return cLog([spicyErr({ code: 'no_mcp' })], true);
+  if (!imageReady()) return cLog([spicyErr({ code: 'no_mcp' })], true);
   const job = S.creating = { cancel: false }, log = [`Designing the puppet with ${LLM.label()}…`]; cLog(log); $('#cGo').disabled = true;
   try {
     const plan = parseJSON(await LLM.ask({ system: 'You are a 2D cut-out puppet designer. Reply with JSON only.', turns: [{ role: 'user', content: KIT_PROMPT(desc, style) }] }));
@@ -1315,17 +1356,25 @@ $('#cClose').addEventListener('click', () => { if (S.creating) S.creating.cancel
 /* ---------- tabs & settings ---------- */
 function setTab(t) { $$('[role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t)); $$('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== t); lsSet('as.tab', t); }
 $$('[role=tab]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
-function badge() { $('#llmBadge').textContent = 'Model: ' + LLM.label(); }
+function badge() { $('#llmBadge').textContent = 'Model: ' + LLM.label() + ' · Images: ' + (imgRoute() === 'hf' ? 'Hugging Face' + (IMG.token ? '' : ' (no token)') : 'connector'); }
 function showProv() { $$('[data-prov]').forEach(d => d.hidden = d.dataset.prov !== $('#provSel').value); }
 $('#settingsBtn').addEventListener('click', () => {
   const c = LLM.cfg; $('#provSel').value = c.provider; $('#tierSel').value = c.tier; $('#anKey').value = c.anKey; $('#anModel').value = c.anModel; $('#oaBase').value = c.oaBase; $('#oaKey').value = c.oaKey; $('#oaModel').value = c.oaModel;
   $('#claudeAvail').textContent = S.cap.sample ? 'Available: uses your own Claude account. The first request asks your permission.' : 'Not available here (only inside claude.ai). Pick another provider.';
+  $('#imgSel').value = IMG.mode; $('#hfSpace').value = IMG.space; $('#hfToken').value = IMG.token; $('#hfTestOut').textContent = '';
   showProv(); $('#settings').hidden = false;
 });
 $('#provSel').addEventListener('change', showProv);
+$('#hfTest').addEventListener('click', async () => {
+  const out = $('#hfTestOut'), b = $('#hfTest'); Object.assign(IMG, { space: $('#hfSpace').value.trim() || IMG.space, token: $('#hfToken').value.trim() });
+  b.disabled = true; out.textContent = 'Painting a 256 px test image…';
+  try { const r = await spicyHF('a small red apple on a plain white background, flat vector', 256, 256); out.textContent = `Works: got a ${Math.round(r.blob.size / 1024)} KB image.`; }
+  catch (e) { out.textContent = e.message || String(e); } finally { b.disabled = false; }
+});
 $('#setClose').addEventListener('click', () => {
   Object.assign(LLM.cfg, { provider: $('#provSel').value, tier: $('#tierSel').value, anKey: $('#anKey').value.trim(), anModel: $('#anModel').value.trim() || 'claude-sonnet-5-5', oaBase: $('#oaBase').value.trim(), oaKey: $('#oaKey').value.trim(), oaModel: $('#oaModel').value.trim() || 'gpt-4o' });
-  LLM.save(); $('#settings').hidden = true; if (S.P && !S.P.chat.length) renderChat();
+  Object.assign(IMG, { mode: $('#imgSel').value, space: $('#hfSpace').value.trim() || 'MarkTheArtist/Spicy-krea2', token: $('#hfToken').value.trim() }); lsSet('as.img', IMG);
+  LLM.save(); badge(); $('#settings').hidden = true; if (S.P && !S.P.chat.length) renderChat();
 });
 $('#settings').addEventListener('click', e => { if (e.target.id === 'settings') $('#setClose').click(); });
 

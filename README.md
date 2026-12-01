@@ -79,9 +79,15 @@ Angles are degrees from rest. Each channel interpolates between the keyframes th
 
 Keys are kept in the browser's localStorage only. claude.ai artifacts block requests to other hosts, so the API providers work when the page is hosted elsewhere: GitHub Pages, any static host, or opened as a local file.
 
-## Image generation
+## Image generation (Spicy)
 
-Inside claude.ai the page calls the **Marks Image Creator** connector (Spicy, Krea 2 Turbo) as the viewer. Formats rendered:
+Spicy is the Hugging Face Space `MarkTheArtist/Spicy-krea2` (Krea 2 Turbo on ZeroGPU). *Model settings → Image generator* picks how the page reaches it:
+
+- **Claude connector:** inside claude.ai the page calls the *Marks Image Creator* connector as the viewer.
+- **Hugging Face directly:** anywhere else, the page calls the Space's `/generate_image` endpoint with the official Gradio JS client (`@gradio/client@2.7.2`, loaded from jsDelivr), using **your Hugging Face access token**. ZeroGPU time is charged to the token's account: without a token you get a small anonymous quota; a free account gets more and PRO the most. Make a read token at <https://huggingface.co/settings/tokens>. *Test with a small image* checks it.
+- **Automatic** (default): the connector inside claude.ai when no token is set, Hugging Face otherwise.
+
+A GitHub login or token does not authenticate to Hugging Face, so the page never asks for one.
 
 | Format | Size |
 |---|---|
@@ -91,7 +97,14 @@ Inside claude.ai the page calls the **Marks Image Creator** connector (Spicy, Kr
 | iPad portrait 3:4 | 864 × 1152 |
 | Square | 1024 × 1024 |
 
-Outside claude.ai, copy the prompt, render it anywhere, and use *Import image*.
+## Running outside claude.ai
+
+The page is a single static file with no build step. Open `index.html` directly in a browser, or serve it from any static host (GitHub Pages, Netlify, `python3 -m http.server`). Then, in *Model settings*:
+
+1. Pick **Anthropic API** or **OpenAI-compatible** and add a key (stored only in this browser).
+2. Under *Image generator*, choose **Hugging Face directly** (or leave Automatic) and paste a Hugging Face token.
+
+Profiles, backgrounds and images are then kept in the browser's IndexedDB.
 
 ## Storage
 
