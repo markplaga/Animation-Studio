@@ -4,7 +4,12 @@ Hand it a picture of a character. It cuts the picture into overlapping, jointed 
 
 Everything is one file: `index.html`.
 
-## How it works
+## Two ways in
+
+- **New from image:** bring your own picture; the model finds the pieces and joints in it.
+- **Create character:** describe one ("a brown bear in a red scarf"). The model designs the puppet and its skeleton, Spicy paints every piece on its own, and the app masks and assembles them, ready to animate. See [docs/character-kit.md](docs/character-kit.md) for the instructions the model follows.
+
+## How it works (from an image)
 
 1. **Import.** Drop an image on the stage or press *New from image*. It is scaled to at most 1024 px and stored with a new profile.
 2. **Analyze.** The model looks at the image and returns the pieces as polygons, a pivot for each joint, parent/child links, draw order (z) and rotation limits. It also says whether the background is plain enough to cut away and writes the character's environment. With no model, *Template rig* gives a humanoid starting point.

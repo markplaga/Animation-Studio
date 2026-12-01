@@ -110,6 +110,7 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
   <h1>Animation Studio</h1>
   <select id="profileSel" aria-label="Character profile"></select>
   <button class="primary" id="newBtn">New from image</button>
+  <button id="createBtn">Create character</button>
   <input type="file" id="fileIn" accept="image/*" hidden>
   <span class="grow"></span>
   <span class="small" id="llmBadge"></span>
@@ -135,7 +136,7 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
         <button id="resetPoseBtn">Reset pose</button>
         <button id="addPartBtn">Add piece</button>
       </div>
-      <p class="hint" id="editHint" hidden>Edit mode: drag dots to reshape the selected piece, drag the ring to move its pivot. Double-click an edge to add a point, right-click a point to remove it. Click inside another piece to select it.</p>
+      <p class="hint" id="editHint" hidden>Edit mode: drag dots to reshape the selected piece, drag the ring to move its pivot. Double-click an edge to add a point, right-click a point to remove it. Click inside another piece to select it. Painted (created) pieces: drag inside to move, scroll to resize.</p>
       <label for="bgTol">Cut out background (tolerance <span id="bgTolV"></span>)</label>
       <div class="row"><input type="checkbox" id="bgOn" aria-label="Remove background"><input type="range" id="bgTol" min="4" max="90" class="grow"></div>
       <div class="status" id="rigStatus"></div>
@@ -227,6 +228,22 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
   </section>
 </main>
 
+<div class="overlay" id="create" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="crTitle">
+    <h2 id="crTitle" style="font-size:20px">Create a character</h2>
+    <p class="hint">Describe it. The model designs the puppet and its skeleton, Spicy paints the pieces, and the app masks and assembles them, ready to animate.</p>
+    <label for="cDesc">Character</label>
+    <textarea id="cDesc" rows="3" placeholder="a friendly brown bear in a red knitted scarf"></textarea>
+    <label for="cStyle">Art style (optional)</label>
+    <input type="text" id="cStyle" placeholder="flat vector, thick dark outlines, warm palette">
+    <label>Method</label>
+    <label class="row" style="color:var(--ink);margin:4px 0"><input type="radio" name="cMode" value="kit" checked> Parts kit: every piece painted on its own, exact pivots, full overlap at the joints</label>
+    <label class="row" style="color:var(--ink);margin:4px 0"><input type="radio" name="cMode" value="single"> One picture, then auto-rig: most consistent look, rig found by image analysis</label>
+    <div class="status" id="cLog"></div>
+    <div class="row" style="margin-top:14px"><span class="grow"></span><button id="cClose">Close</button><button id="cGo" class="primary">Create</button></div>
+  </div>
+</div>
+
 <div class="overlay" id="settings" hidden>
   <div class="sheet" role="dialog" aria-labelledby="setTitle">
     <h2 id="setTitle" style="font-size:20px">Model settings</h2>
@@ -284,7 +301,7 @@ const S = {
   cap: {}, store: null, profiles: [], backgrounds: [],
   P: null, img: null, alpha: null, tex: {}, order: [], mats: {},
   pose: {}, root: null, anim: null, playing: false, t: 0, lastTs: 0,
-  edit: false, sel: null, joints: true, bgImg: null, bgId: null, busy: false, ctl: null,
+  kitImgs: {}, creating: null, edit: false, sel: null, joints: true, bgImg: null, bgId: null, busy: false, ctl: null,
 };
 
 /* ---------- storage ---------- */
@@ -468,6 +485,18 @@ function pushPull(rgba, w, h, known) {
 function buildRig() {
   const P = S.P; if (!P || !S.img) return;
   const t0 = performance.now();
+  if (P.kit) {
+    const parts = topo(P.rig.parts); S.order = parts; S.tex = {};
+    for (const p of parts) {
+      const im = S.kitImgs[p.id]; if (!im || !p.box) { S.tex[p.id] = null; continue; }
+      const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(p.box[2])); c.height = Math.max(1, Math.round(p.box[3]));
+      const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, c.width, c.height);
+      const d = g.getImageData(0, 0, c.width, c.height).data, al = new Uint8Array(c.width * c.height);
+      for (let k = 0; k < al.length; k++) al[k] = d[k * 4 + 3];
+      S.tex[p.id] = { c, ox: Math.round(p.box[0]), oy: Math.round(p.box[1]), al };
+    }
+    status('#rigStatus', `${parts.filter(p => S.tex[p.id]).length} painted pieces assembled. Edit shapes to nudge or resize a piece.`); return;
+  }
   const w = S.img.width, h = S.img.height, src = pixels(S.img).data, A = S.alpha;
   const parts = topo(P.rig.parts); S.order = parts;
   const idx = Object.fromEntries(parts.map((p, i) => [p.id, i]));
@@ -670,7 +699,7 @@ function drawEditOverlay() {
   const p = partById(S.sel); if (!p) return;
   outline(p, '#e0402a');
   const m = S.mats[p.id];
-  for (let i = 0; i < p.polygon.length; i += 2) { const q = m.transformPoint(new DOMPoint(p.polygon[i], p.polygon[i + 1])); ctx.beginPath(); ctx.arc(q.x, q.y, 5, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = '#e0402a'; ctx.lineWidth = 2; ctx.stroke(); }
+  if (!S.P.kit) for (let i = 0; i < p.polygon.length; i += 2) { const q = m.transformPoint(new DOMPoint(p.polygon[i], p.polygon[i + 1])); ctx.beginPath(); ctx.arc(q.x, q.y, 5, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = '#e0402a'; ctx.lineWidth = 2; ctx.stroke(); }
   const q = m.transformPoint(new DOMPoint(p.pivot[0], p.pivot[1]));
   ctx.beginPath(); ctx.arc(q.x, q.y, 9, 0, 7); ctx.lineWidth = 3; ctx.strokeStyle = '#7d9bff'; ctx.stroke();
   ctx.beginPath(); ctx.moveTo(q.x - 13, q.y); ctx.lineTo(q.x + 13, q.y); ctx.moveTo(q.x, q.y - 13); ctx.lineTo(q.x, q.y + 13); ctx.lineWidth = 1.5; ctx.stroke();
@@ -698,7 +727,8 @@ cv.addEventListener('pointerdown', e => {
     const p = partById(S.sel), tol = 12 / Math.hypot(M.a, M.b);
     if (p) {
       if (Math.hypot(l.x - p.pivot[0], l.y - p.pivot[1]) < Math.abs(tol) * 1.4) { drag = { kind: 'pivot', p }; return; }
-      for (let i = 0; i < p.polygon.length; i += 2) if (Math.hypot(l.x - p.polygon[i], l.y - p.polygon[i + 1]) < Math.abs(tol)) {
+      if (S.P.kit && p.box && inPoly(p.polygon, l.x, l.y)) { drag = { kind: 'box', p, l0: [l.x, l.y], b0: [...p.box] }; return; }
+      if (!S.P.kit) for (let i = 0; i < p.polygon.length; i += 2) if (Math.hypot(l.x - p.polygon[i], l.y - p.polygon[i + 1]) < Math.abs(tol)) {
         if (e.button === 2) { if (p.polygon.length > 6) { p.polygon.splice(i, 2); rebuildSoon(); } draw(); return; }
         drag = { kind: 'vert', p, i }; return;
       }
@@ -731,11 +761,13 @@ cv.addEventListener('pointermove', e => {
   } else {
     const l = baseMatrix().inverse().transformPoint(new DOMPoint(pt.x, pt.y)), w = S.P.image.w, h = S.P.image.h;
     const x = Math.round(clamp(l.x, 0, w)), y = Math.round(clamp(l.y, 0, h));
-    if (drag.kind === 'pivot') drag.p.pivot = [x, y]; else { drag.p.polygon[drag.i] = x; drag.p.polygon[drag.i + 1] = y; }
+    if (drag.kind === 'pivot') drag.p.pivot = [x, y];
+    else if (drag.kind === 'box') { const p = drag.p; p.box[0] = Math.round(drag.b0[0] + l.x - drag.l0[0]); p.box[1] = Math.round(drag.b0[1] + l.y - drag.l0[1]); p.polygon = boxPoly(p.box); if (S.tex[p.id]) { S.tex[p.id].ox = p.box[0]; S.tex[p.id].oy = p.box[1]; } }
+    else { drag.p.polygon[drag.i] = x; drag.p.polygon[drag.i + 1] = y; }
   }
   draw();
 });
-const endDrag = () => { if (!drag) return; const k = drag.kind; drag = null; if (k === 'pivot' || k === 'vert') rebuildSoon(); else { S.P.pose = { ...S.pose }; saveSoon(); updateSpec(); } };
+const endDrag = () => { if (!drag) return; const k = drag.kind; drag = null; if (k === 'pivot' || k === 'vert' || k === 'box') rebuildSoon(); else { S.P.pose = { ...S.pose }; saveSoon(); updateSpec(); } };
 cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
 cv.addEventListener('contextmenu', e => { if (S.edit) e.preventDefault(); });
 cv.addEventListener('dblclick', e => {
@@ -746,9 +778,11 @@ cv.addEventListener('dblclick', e => {
     const dx = bx - ax, dy = by - ay, t = clamp(((l.x - ax) * dx + (l.y - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1), d = Math.hypot(ax + dx * t - l.x, ay + dy * t - l.y); if (d < bd) { bd = d; best = k; } }
   p.polygon.splice(best * 2 + 2, 0, Math.round(l.x), Math.round(l.y)); rebuildSoon(); draw();
 });
-cv.addEventListener('wheel', e => { if (!S.P || S.edit) return; e.preventDefault(); S.P.placement.h = +clamp(S.P.placement.h * (e.deltaY < 0 ? 1.05 : 0.95), 0.1, 3).toFixed(3); S.root = null; fillProfileForm(); draw(); saveSoon(); }, { passive: false });
+cv.addEventListener('wheel', e => {
+  if (S.edit && S.P?.kit) { const p = partById(S.sel); if (!p?.box) return; e.preventDefault(); const f = e.deltaY < 0 ? 1.04 : 0.96, [x, y, w, h] = p.box; p.box = [x + w * (1 - f) / 2, y + h * (1 - f) / 2, w * f, h * f].map(Math.round); p.polygon = boxPoly(p.box); rebuildSoon(); draw(); return; }
+  if (!S.P || S.edit) return; e.preventDefault(); S.P.placement.h = +clamp(S.P.placement.h * (e.deltaY < 0 ? 1.05 : 0.95), 0.1, 3).toFixed(3); S.root = null; fillProfileForm(); draw(); saveSoon(); }, { passive: false });
 
-let rebuildT; function rebuildSoon() { clearTimeout(rebuildT); rebuildT = setTimeout(() => { buildRig(); draw(); renderParts(); saveSoon(); }, 120); }
+let rebuildT; function rebuildSoon() { clearTimeout(rebuildT); rebuildT = setTimeout(() => { if (S.P?.kit) S.img = composeKit(S.P); buildRig(); draw(); renderParts(); saveSoon(); }, 120); }
 
 /* ---------- animation ---------- */
 const EASE = { linear: u => u, in: u => u * u, out: u => 1 - (1 - u) ** 2, inOut: u => u < .5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2, step: u => u < 1 ? 0 : 1 };
@@ -835,6 +869,7 @@ function renderParts() {
         </div>
         <label>Parent</label><select data-f="parent">${p.parent ? '' : '<option value="">(root)</option>'}${parts.filter(q => q.id !== p.id).map(q => `<option value="${esc(q.id)}"${q.id === p.parent ? ' selected' : ''}>${esc(q.name)}</option>`).join('')}</select>
         <label>Notes for the model</label><input type="text" data-f="notes" value="${esc(p.notes || '')}">
+        ${S.P.kit ? `<label>Piece prompt</label><textarea data-f="prompt" rows="3">${esc(p.prompt || '')}</textarea><div class="row" style="margin-top:6px"><button data-act="regen">Repaint this piece</button></div>` : ''}
         ${p.parent ? '<div class="row" style="margin-top:6px"><button data-act="del">Remove piece</button></div>' : ''}
       </details>
     </div>`).join('');
@@ -852,8 +887,14 @@ $('#parts').addEventListener('change', e => {
   if (f === 'parent' && !v) return;
   p[f] = v; if (f === 'z' || f === 'parent') rebuildSoon(); else { renderParts(); saveSoon(); }
 });
-$('#parts').addEventListener('click', e => {
+$('#parts').addEventListener('click', async e => {
   const d = e.target.closest('.part'); if (!d) return; const act = e.target.dataset.act;
+  if (act === 'regen') {
+    const b = e.target, p = partById(d.dataset.id); b.disabled = true; b.textContent = 'Painting…';
+    try { S.kitImgs[p.id] = await genPiece(S.P, p); S.img = composeKit(S.P); buildRig(); draw(); saveSoon(); status('#rigStatus', p.name + ' repainted.'); }
+    catch (er) { status('#rigStatus', spicyErr(er), true); }
+    renderParts(); return;
+  }
   if (act === 'sel') select(d.dataset.id);
   if (act === 'del') {
     if (e.target.dataset.armed) { const id = d.dataset.id, p = partById(id); S.P.rig.parts.forEach(q => { if (q.parent === id) q.parent = p.parent; }); S.P.rig.parts = S.P.rig.parts.filter(q => q.id !== id); delete S.pose[id]; rebuildSoon(); }
@@ -878,10 +919,14 @@ function renderProfileSel() {
   sel.innerHTML = list.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join(''); if (S.P) sel.value = S.P.id;
 }
 $('#profileSel').addEventListener('change', e => { const p = S.profiles.find(x => x.id === e.target.value); if (p) openProfile(p); });
-async function openProfile(P, imgCanvas) {
+async function openProfile(P, imgCanvas, preKit) {
   stopAnim(); S.P = P; S.anim = null; S.root = null; S.sel = null; S.pose = { ...(P.pose || {}) };
   P.animations ||= []; P.chat ||= []; P.placement ||= { x: .5, y: .55, h: .8, rot: 0, flip: false }; P.aspect ||= '16:9'; P.environment ||= {}; P.bgRemoval ||= { on: true, tol: 30 };
-  if (imgCanvas) S.img = imgCanvas;
+  if (P.kit) {
+    S.kitImgs = preKit || {};
+    if (!preKit) await Promise.all(P.rig.parts.filter(p => p.texRef).map(async p => { try { S.kitImgs[p.id] = await loadImg(await refURL(p.texRef)); } catch {} }));
+    S.img = composeKit(P);
+  } else if (imgCanvas) S.img = imgCanvas;
   else if (P.demo && !P.image.ref) S.img = demoCanvas();
   else { try { S.img = toCanvas(await loadImg(await refURL(P.image.ref)), 1024); } catch (e) { S.img = null; $('#rigStatus').textContent = 'Image for this profile could not be loaded.'; $('#rigStatus').className = 'status err'; } }
   if (S.img) { P.image.w = S.img.width; P.image.h = S.img.height; S.alpha = computeAlpha(S.img, P.bgRemoval); buildRig(); }
@@ -971,7 +1016,7 @@ async function analyze() {
     const map = Object.fromEntries(parts.map(p => [p.srcId, p.id]));
     parts.forEach(p => { p.parent = p.parent ? map[p.parent] || null : null; delete p.srcId; });
     const roots = parts.filter(p => !p.parent); if (!roots.length) parts[0].parent = null; roots.slice(1).forEach(r => r.parent = roots[0].id);
-    P.rig.parts = parts; P.pose = {}; S.pose = {};
+    P.rig.parts = parts; P.kit = false; P.pose = {}; S.pose = {};
     if (j.character) { P.character = { ...P.character, ...j.character }; if (j.character.name && P.autoName) { P.name = j.character.name; P.autoName = false; } }
     if (j.environment) P.environment = { title: j.environment.title || '', description: j.environment.description || '', prompt: j.environment.prompt || '' };
     if (j.background && typeof j.background.plain === 'boolean') { P.bgRemoval.on = j.background.plain; $('#bgOn').checked = P.bgRemoval.on; S.alpha = computeAlpha(S.img, P.bgRemoval); }
@@ -981,14 +1026,16 @@ async function analyze() {
   finally { S.busy = false; $('#analyzeBtn').disabled = false; }
 }
 $('#analyzeBtn').addEventListener('click', analyze);
-$('#templateBtn').addEventListener('click', () => { if (!S.P || !S.img) return; S.P.rig.parts = templateRig(S.img.width, S.img.height, S.alpha); S.pose = {}; S.P.pose = {}; buildRig(); renderParts(); draw(); saveSoon(); });
+$('#templateBtn').addEventListener('click', () => { if (!S.P || !S.img) return; S.P.kit = false; S.P.rig.parts = templateRig(S.img.width, S.img.height, S.alpha); S.pose = {}; S.P.pose = {}; buildRig(); renderParts(); draw(); saveSoon(); });
 $('#editBtn').addEventListener('click', () => { S.edit = !S.edit; stopAnim(); $('#editBtn').classList.toggle('on', S.edit); $('#editHint').hidden = !S.edit; if (S.edit && !S.sel) S.sel = rootPart()?.id; draw(); });
 $('#jointsBtn').addEventListener('click', () => { S.joints = !S.joints; $('#jointsBtn').classList.toggle('on', S.joints); draw(); });
 $('#resetPoseBtn').addEventListener('click', () => { if (!S.P) return; stopAnim(); S.anim = null; $('#animSel').value = ''; S.root = null; S.pose = {}; S.P.pose = {}; syncAllRows(); draw(); saveSoon(); });
 $('#addPartBtn').addEventListener('click', () => {
   if (!S.P) return; const par = partById(S.sel) || rootPart(), w = S.P.image.w, h = S.P.image.h, cx = par.pivot[0], cy = par.pivot[1], s = Math.min(w, h) * 0.08;
   const id = 'piece_' + uid().slice(0, 4);
-  S.P.rig.parts.push({ id, name: 'New piece', parent: par.id, z: (par.z ?? 0) + 1, polygon: [cx - s, cy - s, cx + s, cy - s, cx + s, cy + s, cx - s, cy + s].map(Math.round), pivot: [Math.round(cx), Math.round(cy - s)], min: -90, max: 90, notes: '' });
+  const np = { id, name: 'New piece', parent: par.id, z: (par.z ?? 0) + 1, polygon: [cx - s, cy - s, cx + s, cy - s, cx + s, cy + s, cx - s, cy + s].map(Math.round), pivot: [Math.round(cx), Math.round(cy - s)], min: -90, max: 90, notes: '' };
+  if (S.P.kit) { np.box = [cx - s, cy - s, 2 * s, 2 * s].map(Math.round); np.prompt = 'describe this piece, then press Repaint this piece'; }
+  S.P.rig.parts.push(np);
   S.sel = id; if (!S.edit) $('#editBtn').click(); rebuildSoon();
 });
 $('#bgOn').addEventListener('change', () => { if (!S.P) return; S.P.bgRemoval.on = $('#bgOn').checked; S.alpha = computeAlpha(S.img, S.P.bgRemoval); rebuildSoon(); });
@@ -1160,6 +1207,110 @@ $('#bgGrid').addEventListener('click', async e => {
     const id = del.dataset.del; try { await S.store.deleteBackground(id); } catch {} S.backgrounds = S.backgrounds.filter(b => b.id !== id); if (S.P?.backgroundId === id) await useBackground(null); renderBgs(); return; }
   const t = e.target.closest('.bg'); if (t) useBackground(t.dataset.id || null);
 });
+
+/* ---------- create a character from a description ---------- */
+const KIT_PROMPT = (desc, style) => `Design a 2D cut-out puppet of: "${desc}".${style ? ' Art style: ' + style + '.' : ' Pick an art style that suits it.'}
+You do not draw it. You write the plan: an image model paints every piece as its own picture, the app masks each one out and places it on a canvas at your coordinates. So your coordinates ARE the skeleton.
+Rules:
+- Rest pose: standing, front or three-quarter view, arms (or front legs) hanging slightly away from the body, legs straight down.
+- Pieces: a root body/torso drawn WITHOUT head or limbs, then head, and for each limb an upper and a lower piece (hand/paw merged into the lower arm, foot into the lower leg), plus tail, ears, wings or a prop only if they should move on their own. 6-12 pieces.
+- Every piece ends in a rounded joint end that reaches about 15% past its pivot into the parent, so the overlap hides the seam at any angle.
+- Canvas: choose W and H (e.g. 800x1000), y down. box = [x,y,w,h] where the piece's picture goes; pivot = [x,y] joint centre, inside both this piece's box and its parent's box. Root pivot at the hips.
+- z: body 0; head and near limbs positive; far limbs negative.
+- min/max: natural rotation range in degrees from rest, positive = clockwise on screen.
+- prompt: only this piece, isolated, in exactly the orientation it has in its box (e.g. "bear's left upper arm, hanging straight down, rounded shoulder end at top"), with its colours and details. Never draw the rest of the body.
+- style: one line appended to every prompt so all pieces match: medium, outline, shading, palette with hex colours.
+- key: a flat background colour that appears nowhere on the character (#00ff00 by default; #ff00ff for green characters).
+- fullPrompt: the whole character in the same rest pose on the key colour.
+Reply with only JSON:
+{"character":{"name":"","description":"","facing":"front","style":""},"style":"","key":"#00ff00","canvas":{"w":800,"h":1000},
+ "parts":[{"id":"body","name":"Body","parent":null,"z":0,"box":[300,320,200,340],"pivot":[400,620],"min":-15,"max":15,"notes":"","prompt":""}],
+ "fullPrompt":"","environment":{"title":"","description":"3-5 vivid sentences","prompt":"the empty scene in the same style, open floor space centre-foreground, no characters, no text"}}`;
+const boxPoly = b => [b[0], b[1], b[0] + b[2], b[1], b[0] + b[2], b[1] + b[3], b[0], b[1] + b[3]].map(Math.round);
+function genSize(w, h, long = 768) { const k = long / Math.max(w, h), r = v => Math.max(256, Math.round(v * k / 64) * 64); return [r(w), r(h)]; }
+function composeKit(P) {
+  const c = document.createElement('canvas'); c.width = P.image.w; c.height = P.image.h; const g = c.getContext('2d');
+  topo(P.rig.parts).map((p, i) => [p, i]).sort((a, b) => ((a[0].z ?? 0) - (b[0].z ?? 0)) || a[1] - b[1]).forEach(([p]) => { const im = S.kitImgs[p.id]; if (im && p.box) g.drawImage(im, p.box[0], p.box[1], p.box[2], p.box[3]); });
+  return c;
+}
+function maskPiece(img) {
+  const c = toCanvas(img, 1024), A = computeAlpha(c, { on: true, tol: 44 }), id = pixels(c), w = c.width, h = c.height;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let i = 0; i < w * h; i++) { id.data[i * 4 + 3] = A[i]; if (A[i] > 8) { const x = i % w, y = (i / w) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+  if (x1 < 0) throw new Error('nothing left after masking');
+  c.getContext('2d').putImageData(id, 0, 0);
+  const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1; o.getContext('2d').drawImage(c, -x0, -y0); return o;
+}
+function fitBox(box, pivot, cw, ch) {
+  const [bx, by, bw, bh] = box, k = Math.min(bw / cw, bh / ch), dw = cw * k, dh = ch * k, fx = (pivot[0] - bx) / bw, fy = (pivot[1] - by) / bh;
+  const x = fx < .34 ? bx : fx > .66 ? bx + bw - dw : bx + (bw - dw) / 2, y = fy < .34 ? by : fy > .66 ? by + bh - dh : by + (bh - dh) / 2;
+  return [x, y, dw, dh].map(Math.round);
+}
+async function genPiece(P, p) {
+  const [gw, gh] = genSize(p.box[2], p.box[3]);
+  const prompt = `${p.prompt}. A single separate piece of a 2D paper cut-out puppet, isolated and centred, the whole piece visible with a margin around it, on a flat even solid ${P.kitKey || '#00ff00'} background, no shadow, no ground, no text. ${P.kitStyle || ''}`;
+  const r = await spicy(prompt, gw, gh); if (!r.blob) throw { message: 'Spicy returned a link this page cannot load: ' + r.url };
+  const cut = maskPiece(await loadImg(URL.createObjectURL(r.blob)));
+  p.box = fitBox(p.box, p.pivot, cut.width, cut.height); p.polygon = boxPoly(p.box);
+  const scaled = document.createElement('canvas'); scaled.width = p.box[2]; scaled.height = p.box[3]; scaled.getContext('2d').drawImage(cut, 0, 0, p.box[2], p.box[3]);
+  try { p.texRef = await S.store.putBlob(await new Promise(res => scaled.toBlob(res, 'image/png'))); } catch {}
+  return scaled;
+}
+function cLog(lines, err) { $('#cLog').textContent = lines.join('\n'); $('#cLog').className = 'status' + (err ? ' err' : ''); }
+async function createCharacter() {
+  const desc = $('#cDesc').value.trim(), style = $('#cStyle').value.trim(), mode = $$('input[name=cMode]').find(r => r.checked).value;
+  if (!desc) return cLog(['Describe the character first.'], true);
+  if (!LLM.ready()) return cLog(['No model is set up. Open Model settings.'], true);
+  if (!S.cap.mcp) return cLog([spicyErr({ code: 'no_mcp' })], true);
+  const job = S.creating = { cancel: false }, log = [`Designing the puppet with ${LLM.label()}…`]; cLog(log); $('#cGo').disabled = true;
+  try {
+    const plan = parseJSON(await LLM.ask({ system: 'You are a 2D cut-out puppet designer. Reply with JSON only.', turns: [{ role: 'user', content: KIT_PROMPT(desc, style) }] }));
+    if (!plan?.parts?.length) throw new Error('The model did not return a usable design.');
+    const W = Math.round(clamp(+plan.canvas?.w || 800, 200, 2000)), H = Math.round(clamp(+plan.canvas?.h || 1000, 200, 2000));
+    const name = plan.character?.name || desc.slice(0, 40);
+    if (mode === 'single') {
+      log.push('Painting the whole character…'); cLog(log);
+      const [gw, gh] = genSize(W, H, 1024), r = await spicy(`${plan.fullPrompt || desc}. Full body, rest pose, flat even solid ${plan.key || '#00ff00'} background, no shadow, no text. ${plan.style || style}`, gw, gh);
+      if (!r.blob) throw new Error('Spicy returned a link this page cannot load: ' + r.url);
+      $('#create').hidden = true; await importImage(new File([r.blob], name + '.png', { type: r.blob.type || 'image/png' })); return;
+    }
+    const used = new Set();
+    const parts = plan.parts.map(q => {
+      let id = slug(q.id || q.name).replace(/-/g, '_') || 'piece'; while (used.has(id)) id += '_2'; used.add(id);
+      const box = (q.box || [0, 0, 100, 100]).map(v => +v || 0); box[2] = Math.max(16, box[2]); box[3] = Math.max(16, box[3]);
+      return { id, srcId: q.id, name: String(q.name || id), parent: q.parent, z: +q.z || 0, box, polygon: boxPoly(box), pivot: [+q.pivot?.[0] || box[0] + box[2] / 2, +q.pivot?.[1] || box[1]].map(Math.round),
+        min: isFinite(+q.min) ? +q.min : -45, max: isFinite(+q.max) ? +q.max : 45, notes: String(q.notes || ''), prompt: String(q.prompt || q.name || id) };
+    });
+    const map = Object.fromEntries(parts.map(p => [p.srcId, p.id])); parts.forEach(p => { p.parent = p.parent ? map[p.parent] || null : null; delete p.srcId; });
+    const roots = parts.filter(p => !p.parent); roots.slice(1).forEach(r => r.parent = roots[0].id);
+    const P = { id: uid(), kit: true, name, createdAt: Date.now(), image: { ref: null, w: W, h: H }, bgRemoval: { on: false, tol: 30 },
+      character: { ...(plan.character || {}), description: plan.character?.description || desc }, kitStyle: plan.style || style, kitKey: plan.key || '#00ff00', kitDesc: desc,
+      rig: { parts }, pose: {}, placement: { x: .5, y: .55, h: .8, rot: 0, flip: false }, aspect: '16:9', backgroundId: null,
+      environment: plan.environment || {}, animations: [], chat: [] };
+    log[0] = `Designed ${parts.length} pieces: ${parts.map(p => p.name).join(', ')}.`;
+    const imgs = {};
+    for (const p of topo(parts)) {
+      if (job.cancel) { log.push('Stopped.'); break; }
+      log.push(`${p.name}: painting…`); cLog(log);
+      try { imgs[p.id] = await genPiece(P, p); log[log.length - 1] = `${p.name}: done`; }
+      catch (e) { log[log.length - 1] = `${p.name}: ${spicyErr(e)}`; cLog(log, true); if (['no_mcp', 'server_not_connected', 'needs_reauth', 'not_in_manifest'].includes(e?.code)) break; }
+      cLog(log);
+    }
+    if (!Object.keys(imgs).length) throw new Error('No pieces were painted.');
+    P.rig.parts = parts.filter(p => imgs[p.id] || !p.parent);
+    const keep = new Set(P.rig.parts.map(p => p.id)), byId = Object.fromEntries(parts.map(p => [p.id, p]));
+    P.rig.parts.forEach(p => { while (p.parent && !keep.has(p.parent)) p.parent = byId[p.parent]?.parent || null; });
+    await openProfile(P, null, imgs);
+    try { P.image.ref = await S.store.putBlob(await new Promise(res => S.img.toBlob(res, 'image/png'))); } catch {}
+    await saveNow(); setTab('rig');
+    const missing = parts.length - P.rig.parts.length;
+    log.push(missing ? `Assembled with ${missing} piece(s) missing. Add them with Add piece and Repaint, or create again.` : 'Assembled. Close this and start directing.'); cLog(log, !!missing);
+  } catch (e) { log.push(e.message || spicyErr(e)); cLog(log, true); }
+  finally { S.creating = null; $('#cGo').disabled = false; }
+}
+$('#createBtn').addEventListener('click', () => { $('#create').hidden = false; $('#cDesc').focus(); });
+$('#cGo').addEventListener('click', createCharacter);
+$('#cClose').addEventListener('click', () => { if (S.creating) S.creating.cancel = true; $('#create').hidden = true; });
 
 /* ---------- tabs & settings ---------- */
 function setTab(t) { $$('[role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t)); $$('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== t); lsSet('as.tab', t); }
