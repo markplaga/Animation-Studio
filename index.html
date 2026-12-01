@@ -176,7 +176,7 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
       <label>Formats to render</label>
       <div class="grid2" id="formats"></div>
       <div class="row" style="margin-top:8px">
-        <button class="primary" id="renderBtn">Render with Spicy</button>
+        <button class="primary" id="renderBtn">Render backgrounds</button>
         <button id="importBgBtn">Import image</button>
         <input type="file" id="bgFileIn" accept="image/*" multiple hidden>
       </div>
@@ -328,10 +328,15 @@ pre.spec{font:12.5px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);bord
     <h2 style="font-size:17px;margin-top:18px">Image generator (Spicy)</h2>
     <label for="imgSel">How to reach Spicy</label>
     <select id="imgSel">
-      <option value="auto">Automatic (connector inside claude.ai, Hugging Face elsewhere)</option>
+      <option value="auto">Automatic (OpenAI when OpenAI is the model, otherwise Spicy)</option>
       <option value="connector">Claude connector (Marks Image Creator)</option>
       <option value="hf">Hugging Face directly (your token)</option>
+      <option value="openai">OpenAI images (your OpenAI key)</option>
     </select>
+    <div id="oaImgFields" hidden>
+      <label for="oaImgModel">OpenAI image model</label><input type="text" id="oaImgModel" placeholder="gpt-image-1">
+      <p class="hint">Uses the OpenAI key and base URL from the model section above. Characters and pieces come back on a transparent background, already cut out.</p>
+    </div>
     <div id="hfFields">
       <label for="hfSpace">Space</label><input type="text" id="hfSpace" autocomplete="off">
       <div class="row" style="justify-content:space-between;align-items:baseline"><label for="hfToken">Hugging Face access token</label><a class="keylink" href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">Get your Hugging Face token ↗</a></div>
@@ -1452,9 +1457,37 @@ ${ENV_RULES}${$('#envDesc').value ? '\nThe user\'s current notes, keep their int
     S.P.environment = { title: j.title || '', description: j.description || '', prompt: j.prompt }; renderEnv(); saveSoon(); status('#bgStatus', 'Environment written. Render it when ready.');
   } catch (e) { status('#bgStatus', e.message, true); } finally { $('#envBtn').disabled = false; }
 });
-const IMG = Object.assign({ mode: 'auto', space: 'MarkTheArtist/Spicy-krea2', token: '' }, lsGet('as.img', {}));
-const imgRoute = () => IMG.mode === 'connector' ? 'connector' : IMG.mode === 'hf' ? 'hf' : (S.cap.mcp && !IMG.token ? 'connector' : 'hf');
-const imageReady = () => imgRoute() === 'connector' ? !!S.cap.mcp : !!IMG.space;
+const IMG = Object.assign({ mode: 'auto', space: 'MarkTheArtist/Spicy-krea2', token: '', oaImgModel: 'gpt-image-1' }, lsGet('as.img', {}));
+const isOpenAIBase = () => /api\.openai\.com/i.test(LLM.cfg.oaBase || '');
+const imgRoute = () => IMG.mode === 'connector' ? 'connector' : IMG.mode === 'hf' ? 'hf' : IMG.mode === 'openai' ? 'openai'
+  : (LLM.cfg.provider === 'openai' && isOpenAIBase() && LLM.cfg.oaKey) ? 'openai' : (S.cap.mcp && !IMG.token ? 'connector' : 'hf');
+const imageReady = () => { const r = imgRoute(); return r === 'connector' ? !!S.cap.mcp : r === 'openai' ? !!LLM.cfg.oaKey : !!IMG.space; };
+// Backdrop wording for cut-out subjects: transparent on OpenAI, a flat key colour on Spicy.
+const backdropTail = key => imgRoute() === 'openai'
+  ? ' On a fully transparent background: no backdrop, no floor, no shadow, no text.'
+  : ` Composited onto a solid flat ${key || '#00ff00'} fill like a product-photo cut-out: one uniform colour edge to edge, no floor, no shadow, no horizon line, no vignette, no text.`;
+// OpenAI Images API. Picks the nearest supported size, then crops/scales to exactly w x h for scenes.
+async function openaiImage(prompt, w, h, { cutout = false } = {}) {
+  const c = LLM.cfg; if (!c.oaKey) throw { message: 'Add your OpenAI API key in Model settings (OpenAI-compatible provider) to paint with OpenAI.' };
+  const model = IMG.oaImgModel || 'gpt-image-1', dalle = /^dall-e/i.test(model), ar = w / h;
+  const size = dalle ? (ar > 1.2 ? '1792x1024' : ar < 0.83 ? '1024x1792' : '1024x1024') : (ar > 1.2 ? '1536x1024' : ar < 0.83 ? '1024x1536' : '1024x1024');
+  const body = { model, prompt, size, n: 1, ...(dalle ? { response_format: 'b64_json' } : { quality: 'medium', output_format: 'png', ...(cutout ? { background: 'transparent' } : {}) }) };
+  let r; try { r = await fetch((c.oaBase || 'https://api.openai.com/v1').replace(/\/$/, '') + '/images/generations', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + c.oaKey }, body: JSON.stringify(body) }); }
+  catch { throw { message: 'Could not reach OpenAI from this page. Inside claude.ai other hosts are blocked; use the Netlify site.' }; }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw { message: 'OpenAI said: ' + (j.error?.message || 'HTTP ' + r.status) };
+  const b64 = j.data?.[0]?.b64_json; if (!b64) throw { message: 'OpenAI answered without an image.' };
+  const bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  let blob = new Blob([u8], { type: 'image/png' });
+  if (!cutout) { // scenes: crop to the requested aspect and size
+    const im = await loadImg(URL.createObjectURL(blob)), k = Math.max(w / im.width, h / im.height), cv2 = document.createElement('canvas'); cv2.width = w; cv2.height = h;
+    cv2.getContext('2d').drawImage(im, (w - im.width * k) / 2, (h - im.height * k) / 2, im.width * k, im.height * k);
+    blob = await new Promise(res => cv2.toBlob(res, 'image/jpeg', 0.92));
+  }
+  return { blob };
+}
+// One entry point for every picture the app paints.
+async function paint(prompt, w, h, opts = {}) { return imgRoute() === 'openai' ? openaiImage(prompt, w, h, opts) : spicy(prompt, w, h); }
 let gradioClient = null, gradioKey = '';
 const spaceHost = id => 'https://' + id.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.hf.space';
 const SPICY_ARGS = (prompt, w, h) => [prompt, w, h, -1, 8, 1, 'Euler', false, 'krea2_darkbrush.safetensors', 0.8, '', false, false, 512];
@@ -1541,7 +1574,7 @@ $('#renderBtn').addEventListener('click', async () => {
   for (const f of fmts) {
     const [w, h] = ASPECTS[f].gen; log.push(`${ASPECTS[f].label}: rendering…`); status('#bgStatus', log.join('\n'));
     try {
-      const r = await spicy(prompt, w, h);
+      const r = await paint(prompt, w, h);
       if (r.blob) { await addBackground(r.blob, f, prompt, `${P.environment.title || P.name} · ${ASPECTS[f].label}`); log[log.length - 1] = `${ASPECTS[f].label}: saved`; }
       else log[log.length - 1] = `${ASPECTS[f].label}: Spicy returned a link this page cannot load: ${r.url}\nOpen it, save the image, then Import image.`;
     } catch (e) { log[log.length - 1] = `${ASPECTS[f].label}: ${spicyErr(e)}`; status('#bgStatus', log.join('\n'), true); if (['no_mcp', 'server_not_connected', 'needs_reauth', 'not_in_manifest'].includes(e?.code)) break; }
@@ -1650,8 +1683,8 @@ function fitBox(box, pivot, cw, ch) {
 }
 async function genPiece(P, p) {
   const [gw, gh] = genSize(p.box[2], p.box[3]);
-  const prompt = `Professionally masked cut-out of ${p.prompt}. One separate piece only, centred, the whole piece in frame with a margin around it, near-orthographic long-lens view, even key light from the front-left. ${P.kitStyle || ''}. Composited onto a solid flat ${P.kitKey || '#00ff00'} fill like a product-photo cut-out: one uniform colour edge to edge, no floor, no shadow, no horizon line, no vignette, no text.`;
-  const r = await spicy(prompt, gw, gh); if (!r.blob) throw { message: 'Spicy returned a link this page cannot load: ' + r.url };
+  const prompt = `Professionally masked cut-out of ${p.prompt}. One separate piece only, centred, the whole piece in frame with a margin around it, near-orthographic long-lens view, even key light from the front-left. ${P.kitStyle || ''}.` + backdropTail(P.kitKey);
+  const r = await paint(prompt, gw, gh, { cutout: true }); if (!r.blob) throw { message: 'Spicy returned a link this page cannot load: ' + r.url };
   const cut = maskPiece(await loadImg(URL.createObjectURL(r.blob)));
   p.box = fitBox(p.box, p.pivot, cut.width, cut.height); p.polygon = boxPoly(p.box);
   const scaled = document.createElement('canvas'); scaled.width = p.box[2]; scaled.height = p.box[3]; scaled.getContext('2d').drawImage(cut, 0, 0, p.box[2], p.box[3]);
@@ -1672,7 +1705,7 @@ async function createCharacter() {
     const name = plan.character?.name || desc.slice(0, 40);
     if (mode === 'single') {
       log.push('Painting the whole character…'); cLog(log);
-      const [gw, gh] = genSize(W, H, 1024), r = await spicy(`Professionally masked cut-out of ${plan.fullPrompt || desc}. Full body. ${plan.style || style}. Composited onto a solid flat ${plan.key || '#00ff00'} fill like a product-photo cut-out: one uniform colour edge to edge, no floor, no shadow, no horizon line, no vignette, no text.`, gw, gh);
+      const [gw, gh] = genSize(W, H, 1024), r = await paint(`Professionally masked cut-out of ${plan.fullPrompt || desc}. Full body. ${plan.style || style}.` + backdropTail(plan.key), gw, gh, { cutout: true });
       if (!r.blob) throw new Error('Spicy returned a link this page cannot load: ' + r.url);
       $('#create').hidden = true; await importImage(new File([r.blob], name + '.png', { type: r.blob.type || 'image/png' })); return;
     }
@@ -1719,12 +1752,17 @@ $('#cClose').addEventListener('click', () => { if (S.creating) S.creating.cancel
 /* ---------- tabs & settings ---------- */
 function setTab(t) { $$('[role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t)); $$('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== t); lsSet('as.tab', t); }
 $$('[role=tab]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
-function badge() { $('#llmBadge').textContent = 'Model: ' + LLM.label() + ' · Images: ' + (imgRoute() === 'hf' ? 'Hugging Face' + (IMG.token ? '' : ' (no token)') : 'connector'); }
-function showProv() { $$('[data-prov]').forEach(d => d.hidden = d.dataset.prov !== $('#provSel').value); }
+function badge() { const r = imgRoute(); $('#llmBadge').textContent = 'Model: ' + LLM.label() + ' · Images: ' + (r === 'openai' ? 'OpenAI' : r === 'hf' ? 'Spicy on Hugging Face' + (IMG.token ? '' : ' (no token)') : 'Spicy connector'); }
+function showProv() {
+  $$('[data-prov]').forEach(d => d.hidden = d.dataset.prov !== $('#provSel').value);
+  const m = $('#imgSel').value, openai = m === 'openai' || (m === 'auto' && $('#provSel').value === 'openai' && /api\.openai\.com/i.test($('#oaBase').value || ''));
+  $('#oaImgFields').hidden = !openai; $('#hfFields').hidden = openai;
+}
+$('#imgSel').addEventListener('change', showProv); $('#oaBase').addEventListener('input', showProv);
 $('#settingsBtn').addEventListener('click', () => {
   const c = LLM.cfg; $('#provSel').value = c.provider; $('#tierSel').value = c.tier; $('#anKey').value = c.anKey; $('#anModel').value = c.anModel; $('#oaBase').value = c.oaBase; $('#oaKey').value = c.oaKey; $('#oaModel').value = c.oaModel;
   $('#claudeAvail').textContent = S.cap.sample ? 'Available: uses your own Claude account. The first request asks your permission.' : 'Not available here (only inside claude.ai). Pick another provider.';
-  $('#imgSel').value = IMG.mode; $('#hfSpace').value = IMG.space; $('#hfToken').value = IMG.token; $('#hfTestOut').textContent = '';
+  $('#imgSel').value = IMG.mode; $('#oaImgModel').value = IMG.oaImgModel || ''; $('#hfSpace').value = IMG.space; $('#hfToken').value = IMG.token; $('#hfTestOut').textContent = '';
   showProv(); $('#settings').hidden = false;
 });
 $('#provSel').addEventListener('change', showProv);
@@ -1739,7 +1777,7 @@ $('#hfTest').addEventListener('click', async () => {
 });
 $('#setClose').addEventListener('click', () => {
   Object.assign(LLM.cfg, { provider: $('#provSel').value, tier: $('#tierSel').value, anKey: $('#anKey').value.trim(), anModel: $('#anModel').value.trim() || 'claude-sonnet-5-5', oaBase: $('#oaBase').value.trim(), oaKey: $('#oaKey').value.trim(), oaModel: $('#oaModel').value.trim() || 'gpt-4o' });
-  Object.assign(IMG, { mode: $('#imgSel').value, space: $('#hfSpace').value.trim() || 'MarkTheArtist/Spicy-krea2', token: $('#hfToken').value.trim() }); lsSet('as.img', IMG);
+  Object.assign(IMG, { mode: $('#imgSel').value, oaImgModel: $('#oaImgModel').value.trim() || 'gpt-image-1', space: $('#hfSpace').value.trim() || 'MarkTheArtist/Spicy-krea2', token: $('#hfToken').value.trim() }); lsSet('as.img', IMG);
   LLM.save(); badge();
   const pr = JSON.stringify(syncPrefs()); if (pr !== lsGet('as.prefsSent', '')) { lsSet('as.prefsSent', pr); lsSet('as.prefsAt', new Date().toISOString()); syncChanged(); } $('#settings').hidden = true; if (S.P && !S.P.chat.length) renderChat();
 });
@@ -1771,7 +1809,7 @@ async function boot() {
 /* ---------- Settings Hub sync (https://markplaga-settings-hub.netlify.app/IMPLEMENTING.md) ---------- */
 const SYNC_APP = 'animation-studio', SYNC_LIMIT = 240000;
 const SYNC_KEYS = ['id', 'name', 'createdAt', 'character', 'rig', 'pose', 'placement', 'aspect', 'environment', 'animations', 'bgRemoval', 'blend', 'look', 'kit', 'kitStyle', 'kitKey', 'kitDesc', 'example', 'demo'];
-const syncPrefs = () => ({ llm: { provider: LLM.cfg.provider, tier: LLM.cfg.tier, anModel: LLM.cfg.anModel, oaBase: LLM.cfg.oaBase, oaModel: LLM.cfg.oaModel }, images: { mode: IMG.mode, space: IMG.space } });
+const syncPrefs = () => ({ llm: { provider: LLM.cfg.provider, tier: LLM.cfg.tier, anModel: LLM.cfg.anModel, oaBase: LLM.cfg.oaBase, oaModel: LLM.cfg.oaModel }, images: { mode: IMG.mode, space: IMG.space, oaImgModel: IMG.oaImgModel } });
 const syncAtOf = P => P.syncAt || new Date(P.updatedAt || P.createdAt || 0).toISOString();
 function syncChanged() { try { SettingsHub.changed(SYNC_APP); } catch {} }
 // What a character contributes to sync: everything except pictures, chat and device-only references.
@@ -1835,7 +1873,7 @@ async function syncApplyData(data) {
 }
 function startSync() {
   if (!window.SettingsHub) return;
-  SettingsHub.use({
+  Promise.resolve().then(() => SettingsHub.use({
     app: SYNC_APP, panel: '#sync-panel',
     getData: syncGetData,
     applyData: data => { syncApplyData(data); },
@@ -1848,7 +1886,7 @@ function startSync() {
         items: { label: 'character', list: { key: 'title', ignore: ['savedAt', 'id'], fields: { profile: { label: 'pieces, poses and animations' } } } },
       },
     },
-  }).catch(() => {});
+  })).catch(() => {});
 }
 
 window.__studioTest = { computeAlpha, maskPiece, toCanvas, loadImg, syncGetData, syncApplyData, syncMerge };

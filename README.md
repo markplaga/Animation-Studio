@@ -97,6 +97,10 @@ A GitHub login or token does not authenticate to Hugging Face, so the page never
 | iPad portrait 3:4 | 864 × 1152 |
 | Square | 1024 × 1024 |
 
+## OpenAI for everything
+
+Choose **OpenAI-compatible** with base URL `https://api.openai.com/v1` and your OpenAI key, and leave *Image generator* on **Automatic** (or pick **OpenAI images**). Then OpenAI does every step: reading the picture, finding the joints, writing environments, designing created characters, directing, and painting characters, pieces and backgrounds with its image model (default `gpt-image-1`, editable). Characters and pieces are requested on a transparent background, so no green-screen removal is needed; scenes are generated at the nearest OpenAI size and cropped to each format.
+
 ## Running outside claude.ai
 
 **Live:** https://animation-studio-1mnv.netlify.app (Netlify; `netlify.toml` runs `scripts/build-site.sh`, which wraps `index.html` in a full HTML document into `dist/`).
