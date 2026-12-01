@@ -14,4 +14,9 @@ mkdir -p dist/icons && cp icons/*.png dist/icons/
 cp settings-hub-loader.js dist/settings-hub-loader.js
 mkdir -p dist/examples/builtin && cp examples/builtin/* dist/examples/builtin/
 cp examples/bear/bruno-hello.mp4 dist/examples/ 2>/dev/null || true
-echo "built dist/index.html"
+# Version stamp: every publish gets a new service-worker cache name, so installed copies refresh their offline files.
+VERSION="${GITHUB_SHA:-$(git rev-parse HEAD 2>/dev/null || date +%s)}"; VERSION=$(printf %s "$VERSION" | cut -c1-7)
+BUILT=$(date -u +%Y-%m-%d)
+sed -i "s/const CACHE = 'animstudio-v1';/const CACHE = 'animstudio-$VERSION';/" dist/sw.js
+sed -i "s#</head>#<meta name=\"app-version\" content=\"$VERSION $BUILT\">\n</head>#" dist/index.html
+echo "built dist/index.html (version $VERSION, $BUILT)"

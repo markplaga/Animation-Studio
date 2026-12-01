@@ -121,7 +121,7 @@ Profiles, backgrounds and images are then kept in the browser's IndexedDB.
 On the hosted site (GitHub Pages or Netlify) the app can be installed: **Install** in Chrome or Edge's address bar, **Add to Home Screen** on iPhone and iPad (Share menu), or Android's install prompt.
 
 - `manifest.webmanifest`: standalone display, dark theme colour `#141317`, icons at 192 and 512 px as regular and maskable (Android crops maskable ones to a circle or squircle).
-- `sw.js`: caches the app, the example bear and backgrounds, the help page and the Settings Hub loader, so it opens offline. The app's own files load network-first, so updates show up; Google Fonts and jsDelivr libraries are cache-first; AI and hub requests are never cached. To force installed copies to update, bump `animstudio-v1` in `sw.js`.
+- `sw.js`: caches the app, the example bear and backgrounds, the help page and the Settings Hub loader, so it opens offline. The app's own files load network-first, so updates show up; Google Fonts and jsDelivr libraries are cache-first; AI and hub requests are never cached. Every build stamps the cache name with the commit (`animstudio-<commit>`), so each publish refreshes installed copies automatically; the version shows at the bottom of Model settings.
 - `icons/`: painted by Spicy (`icons/source/icon-source.png`), resized to 192, 512, maskable 192 and 512, the 180 px `apple-touch-icon.png` for iOS, and a 32 px favicon.
 - The manifest link, icon links and iOS web-app tags are added to the page head by `scripts/build-site.sh`; the service worker is registered by `index.html` (not inside claude.ai, which doesn't allow it).
 

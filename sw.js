@@ -3,7 +3,8 @@
  * - The app's own files load from the network first (so edits show up), falling back to the cache.
  * - Google Fonts and jsDelivr libraries (the Gradio client) are cache-first.
  * - Everything else (OpenAI, Anthropic, Hugging Face, the Settings Hub) is never touched: always network.
- * To force installed copies to update, bump CACHE (animstudio-v1 -> animstudio-v2).
+ * The build stamps CACHE with the commit (animstudio-<commit>), so every publish refreshes installed copies.
+ * If you copy sw.js somewhere without the build, bump CACHE by hand.
  */
 const CACHE = 'animstudio-v1';
 const SHELL = [

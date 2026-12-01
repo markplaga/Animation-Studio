@@ -381,7 +381,7 @@ body.rigview #stage{border-radius:0;box-shadow:none}
     </div>
     <p class="hint" style="margin-top:18px">Sync keeps your model and image choices, and each character's pieces, joints, poses and animations, the same on every device. Pictures, chats and API keys stay on the device they were made on; use Profile → Save to file to move a picture.</p>
     <div id="sync-panel" style="--settings-hub-accent:#e0402a;--settings-hub-accent-text:#ffffff;--settings-hub-radius:8px;border-top:1px solid var(--line);padding-top:10px;margin-top:8px"></div>
-    <div class="row" style="margin-top:14px"><span class="grow"></span><button id="setClose" class="primary">Done</button></div>
+    <div class="row" style="margin-top:14px"><span class="small grow" id="appVersion"></span><button id="setClose" class="primary">Done</button></div>
   </div>
 </div>
 
@@ -2149,6 +2149,7 @@ function startSync() {
 if ('serviceWorker' in navigator && !window.claude && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   addEventListener('load', () => navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {}));
 }
+{ const v = document.querySelector('meta[name="app-version"]')?.content; $('#appVersion').textContent = v ? 'Version ' + v.replace(' ', ' · built ') : 'Version: development copy'; }
 window.__studioTest = { computeAlpha, maskPiece, toCanvas, loadImg, syncGetData, syncApplyData, syncMerge };
 boot();
 }
