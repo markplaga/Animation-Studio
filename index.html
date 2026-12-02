@@ -470,20 +470,42 @@ const LLM = {
       const input = [{ role: 'user', content: system }, ...turns];
       try {
         const r = await S.cap.sample(input, { images: images.length ? images : undefined, modelTier: c.tier, cache: false, onText: onText ? ({ text }) => onText(text) : undefined, signal });
+        LLM.last = { stop: r.truncated ? 'max_tokens' : null, text: r.text };
         return r.text;
       } catch (e) { throw new Error(sampleErr(e)); }
     }
     const b64s = await Promise.all(images.map(blobToB64));
     if (c.provider === 'anthropic') {
       const msgs = turns.map((t, i) => (i === turns.length - 1 && b64s.length) ? { role: t.role, content: [...b64s.map((b, j) => ({ type: 'image', source: { type: 'base64', media_type: images[j].type || 'image/png', data: b } })), { type: 'text', text: t.content }] } : t);
-      const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-api-key': c.anKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model: c.anModel, max_tokens: 8000, system, messages: msgs }) });
-      const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || 'Anthropic API error ' + r.status);
-      return j.content.filter(b => b.type === 'text').map(b => b.text).join('');
+      // Streamed so long answers (thinking + a big JSON plan) neither time out nor get cut off at a small token cap.
+      const fb = /^claude-(opus-5|sonnet-5-5|fable-5)/i.test(c.anModel); // server-side fallback when a safety check declines
+      const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-api-key': c.anKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', ...(fb ? { 'anthropic-beta': 'server-side-fallback-2026-07-01' } : {}) },
+        body: JSON.stringify({ model: c.anModel, max_tokens: 32000, stream: true, system, messages: msgs, ...(fb ? { fallbacks: 'default' } : {}) }) });
+      if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error?.message || 'Anthropic API error ' + r.status); }
+      const reader = r.body.getReader(), dec = new TextDecoder(); let buf = '', text = '', stop = null, details = null;
+      for (;;) {
+        const { done, value } = await reader.read(); if (done) break;
+        buf += dec.decode(value, { stream: true }); let k;
+        while ((k = buf.indexOf('\n\n')) >= 0) {
+          const ev = buf.slice(0, k); buf = buf.slice(k + 2);
+          const data = ev.split('\n').filter(l => l.startsWith('data:')).map(l => l.slice(5).trim()).join(''); if (!data) continue;
+          let j; try { j = JSON.parse(data); } catch { continue; }
+          if (j.type === 'content_block_delta' && j.delta?.type === 'text_delta') { text += j.delta.text; onText?.(text); }
+          else if (j.type === 'message_delta') { stop = j.delta?.stop_reason || stop; details = j.delta?.stop_details || details; }
+          else if (j.type === 'error') throw new Error(j.error?.message || 'Anthropic stream error');
+        }
+      }
+      if (stop === 'refusal') throw new Error('Claude declined this request' + (details?.category ? ` (${details.category})` : '') + '. Try rewording it.');
+      if (stop === 'max_tokens') console.warn('[Animation Studio] Claude reply was cut off at the length limit');
+      LLM.last = { stop, text };
+      return text;
     }
     const msgs = [{ role: 'system', content: system }, ...turns.map((t, i) => (i === turns.length - 1 && b64s.length) ? { role: t.role, content: [{ type: 'text', text: t.content }, ...b64s.map((b, j) => ({ type: 'image_url', image_url: { url: `data:${images[j].type || 'image/png'};base64,${b}` } }))] } : t)];
     const r = await fetch(c.oaBase.replace(/\/$/, '') + '/chat/completions', { method: 'POST', signal, headers: { 'content-type': 'application/json', ...(c.oaKey ? { authorization: 'Bearer ' + c.oaKey } : {}) }, body: JSON.stringify({ model: c.oaModel, messages: msgs, ...(/api\.openai\.com/i.test(c.oaBase) ? { max_completion_tokens: 16000 } : { max_tokens: 8000 }) }) });
     const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || 'API error ' + r.status);
-    return j.choices?.[0]?.message?.content || '';
+    const out = j.choices?.[0]?.message?.content || '';
+    LLM.last = { stop: j.choices?.[0]?.finish_reason === 'length' ? 'max_tokens' : null, text: out };
+    return out;
   },
 };
 function sampleErr(e) {
@@ -491,6 +513,13 @@ function sampleErr(e) {
   return m[e?.code] || e?.message || 'Claude request failed.';
 }
 const blobToB64 = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(String(f.result).split(',')[1]); f.readAsDataURL(b); });
+// Error for a reply the app can't use: shows the start of what the model said, and logs the whole reply.
+function badReply(what, raw) {
+  console.warn(`[Animation Studio] ${what}: model reply was`, raw);
+  const cut = LLM.last?.stop === 'max_tokens' ? ' The answer was cut off before it finished.' : '';
+  const said = String(raw || '').replace(/\s+/g, ' ').trim();
+  return new Error(`The model did not return a usable ${what}.${cut}` + (said ? ` It said: "${said.slice(0, 160)}${said.length > 160 ? '…' : ''}"` : ' Its reply was empty.'));
+}
 function parseJSON(text) {
   const tries = [text];
   const f = text.match(/```(?:json)?\s*([\s\S]*?)```/); if (f) tries.push(f[1]);
@@ -1399,7 +1428,7 @@ async function analyze() {
   S.busy = true; $('#analyzeBtn').disabled = true; status('#rigStatus', `Looking at the image with ${LLM.label()}… (can take a minute)`);
   try {
     const text = await LLM.ask({ system: 'You are a precise 2D animation rigger. Reply with JSON only.', turns: [{ role: 'user', content: ANALYZE_PROMPT(P.image.w, P.image.h) }], images: [await analyzeImageBlob()] });
-    const j = parseJSON(text); if (!j?.parts?.length) throw new Error('The model did not return a usable rig.');
+    const j = parseJSON(text); if (j && !j.parts && Array.isArray(j.pieces)) j.parts = j.pieces; if (!j?.parts?.length) throw badReply('rig', text);
     const W = P.image.w / 1000, H = P.image.h / 1000, used = new Set();
     let parts = j.parts.map(p => {
       let id = slug(p.id || p.name).replace(/-/g, '_') || 'part'; while (used.has(id)) id += '_2'; used.add(id);
@@ -1478,7 +1507,7 @@ async function checkCuts(auto) {
     const W = P.image.w / 1000, H = P.image.h / 1000, g = (x, y) => [Math.round(x / W), Math.round(y / H)];
     const rigJSON = JSON.stringify(P.rig.parts.map(p => ({ id: p.id, parent: p.parent, polygon: Array.from({ length: p.polygon.length / 2 }, (_, i) => g(p.polygon[i * 2], p.polygon[i * 2 + 1])), pivot: g(...p.pivot) })));
     const j = parseJSON(await LLM.ask({ system: 'You are a meticulous 2D rigging supervisor. Reply with JSON only.', turns: [{ role: 'user', content: CHECK_PROMPT(rigJSON) }], images: [blob] }));
-    if (!j) throw new Error('The model did not return a usable check.');
+    if (!j) throw badReply('check', LLM.last?.text);
     let changed = 0;
     for (const c of j.parts || []) {
       const p = P.rig.parts.find(q => q.id === c.id); if (!p) continue;
@@ -1913,8 +1942,10 @@ async function createCharacter() {
   if (!imageReady()) return cLog([spicyErr({ code: 'no_mcp' })], true);
   const job = S.creating = { cancel: false }, log = [`Designing the puppet with ${LLM.label()}…`]; cLog(log); $('#cGo').disabled = true;
   try {
-    const plan = parseJSON(await LLM.ask({ system: 'You are a 2D cut-out puppet designer. Reply with JSON only.', turns: [{ role: 'user', content: KIT_PROMPT(desc, style) }] }));
-    if (!plan?.parts?.length) throw new Error('The model did not return a usable design.');
+    const designRaw = await LLM.ask({ system: 'You are a 2D cut-out puppet designer. Reply with JSON only.', turns: [{ role: 'user', content: KIT_PROMPT(desc, style) }] });
+    const plan = parseJSON(designRaw);
+    if (plan && !plan.parts && Array.isArray(plan.pieces)) plan.parts = plan.pieces;
+    if (!plan?.parts?.length) throw badReply('design', designRaw);
     const W = Math.round(clamp(+plan.canvas?.w || 800, 200, 2000)), H = Math.round(clamp(+plan.canvas?.h || 1000, 200, 2000));
     const name = plan.character?.name || desc.slice(0, 40);
     if (mode === 'single') {
